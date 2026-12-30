@@ -237,6 +237,7 @@ code { background: var(--sunk); border: 1px solid var(--line); border-radius: 4p
 .subtabs a { padding: 10px 16px; font-weight: 600; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
 .subtabs a:hover { color: var(--ink); }
 .subtabs a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
+.section-more { display: none; }
 
 /* Leagues page */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; }
@@ -436,14 +437,14 @@ details.fold[open] > summary { margin-bottom: 4px; }
 
 /* ---------- Phones ---------- */
 @media (max-width: 600px) {
-  /* League header: compact, team and Settings on one line */
+  /* League header: Settings lives in More on phones */
   .top { gap: 6px; padding-bottom: 10px; border-bottom-width: 2px; }
   h1 { font-size: 1.7rem; }
   .top .eyebrow { font-size: .66rem; letter-spacing: .08em; }
   .whoami { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
   .whoami > .eyebrow { display: none; }
   .whoami .team-name { font-size: 1rem; }
-  .settings-link { padding: 4px 8px; margin-left: -8px; }
+  .whoami .settings-link { display: none; }
   .banner { font-size: .9rem; padding: 8px 12px; }
 
   /* Summary tiles: three across, smaller */
@@ -453,12 +454,25 @@ details.fold[open] > summary { margin-bottom: 4px; }
   .summary .big small { font-size: .8rem; }
   .summary .small { font-size: .74rem; line-height: 1.25; }
 
-  /* All destinations visible at phone widths; no swipe-to-find navigation. */
+  /* One row of primary sections; less-used destinations are in More. */
   .league-page { gap: 14px; }
-  .subtabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; overflow: visible; }
-  .subtabs a { justify-content: center; margin: 0; padding: 6px 4px; font-size: .92rem; min-height: 44px; }
-  .subtabs a[aria-current] { background: var(--surface); }
-  .subtabs a:focus-visible { outline-offset: -3px; }
+  .subtabs { display: flex; gap: 0; overflow: visible; min-width: 0; }
+  .subtabs > a, .section-more > summary { justify-content: center; margin: 0; padding: 6px 2px; font-size: .875rem; min-height: 44px; }
+  .subtabs > a, .section-more { flex: 1 1 0; min-width: 0; }
+  .subtabs > a.section-secondary { display: none; }
+  .subtabs a[aria-current], .section-more[data-current] > summary { background: var(--surface); }
+  .subtabs a:focus-visible, .section-more > summary:focus-visible { outline-offset: -3px; }
+  .section-more { display: block; position: relative; }
+  .section-more > summary { display: flex; align-items: center; gap: 3px; list-style: none; cursor: pointer;
+    color: var(--muted); font-weight: 600; white-space: nowrap; border-bottom: 3px solid transparent; }
+  .section-more > summary::-webkit-details-marker { display: none; }
+  .section-more[open] > summary, .section-more[data-current] > summary { color: var(--ink); border-bottom-color: var(--accent); }
+  .section-caret { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+  .section-more[open] .section-caret { transform: translateY(2px) rotate(225deg); }
+  .section-more-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; width: 10rem;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 6px 16px rgba(0,0,0,.2); padding: 4px; }
+  .section-more-panel a { display: flex; align-items: center; justify-content: flex-start; margin: 0; padding: 8px 12px; min-height: 44px; border-radius: var(--r); border: 0; gap: 6px; }
+  .section-more-panel a[aria-current] { background: var(--sunk); color: var(--accent); font-weight: 700; }
 
   /* Scoreboard: you and them side by side, win chance underneath */
   .scoreboard .sb-row { grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: start; }

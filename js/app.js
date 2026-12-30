@@ -183,7 +183,22 @@
       // A live-data callback from an older screen must not take over controls
       // on the currently visible league page.
       if (token !== current || !el.isConnected) return;
+      // Background data refreshes shouldn't dismiss an open section picker.
+      const menu = el.querySelector(".section-more[open]");
+      const focused = menu?.contains(document.activeElement) ? document.activeElement : null;
+      const focusedHref = focused?.getAttribute("href");
       sport.render(ctx, el);
+      if (menu) {
+        const nextMenu = el.querySelector(".section-more");
+        if (nextMenu && nextMenu.getClientRects().length) {
+          nextMenu.open = true;
+          if (focused) {
+            const nextFocus = [...nextMenu.querySelectorAll("a")].find(a => focusedHref && a.getAttribute("href") === focusedHref)
+              || nextMenu.querySelector("summary");
+            if (nextFocus) nextFocus.focus({ preventScroll: true });
+          }
+        }
+      }
       const name = DH.teamName(ctx.data, ctx.rosterId);
       if (!ctx.teamGuessed && store.get("teamName", "") !== name) { store.set("teamName", name); drawNav(entry.id); }
     }

@@ -14,9 +14,19 @@ async function run() {
     "data/nba/players.js", "data/nba/rankings.js", "data/nba/keeper.js", "data/nba/proj.js", "nba/analysis.js", "nba/view.js"]) load(file);
 
   const tabsFor = (status, draft = null) => env.DH.visibleTabs(env.DH.leagueTabs, draft, { status }).map(t => t.id).join(",");
-  assert.equal(tabsFor("post_season"), "today,matchup,moves,trades,team,league,settings");
-  assert.equal(tabsFor("complete"), "today,moves,trades,team,league,settings");
-  assert.equal(tabsFor("pre_draft", {}), "today,draft,moves,trades,team,league,settings");
+  assert.equal(tabsFor("post_season"), "today,matchup,team,moves,trades,league,settings");
+  assert.equal(tabsFor("complete"), "today,team,moves,trades,league,settings");
+  assert.equal(tabsFor("pre_draft", {}), "today,draft,team,moves,trades,league,settings");
+
+  const nav = (status, draft, tab) => env.DH.subtabs({ id: "123", tab }, env.DH.visibleTabs(env.DH.leagueTabs, draft, { status }));
+  const mobile = nav("in_season", null, "trades");
+  const [primary, more] = mobile.split('<details class="section-more"');
+  assert.match(primary, /Today[\s\S]*Lineup[\s\S]*Roster[\s\S]*Waivers/);
+  assert.match(primary, /class="section-secondary"><span>Trades/);
+  assert.match(more, /data-current="true"[\s\S]*current: Trades[\s\S]*aria-current="page"><span>Trades[\s\S]*League[\s\S]*Settings/);
+  assert.doesNotMatch(more, /Today|Lineup|Roster|Waivers/);
+  assert.match(nav("pre_draft", {}, "draft"), /aria-current="page"><span>Draft/);
+  assert.doesNotMatch(nav("complete", null, "today"), /Lineup|Draft/);
 
   const ctx = { id: "123", data: { rosters: [{ roster_id: 2, owner_id: "o" }], users: [{ user_id: "o", team_name: "<Rival>" }] }, source: "live" };
   const html = env.DH.actionsHtml(ctx, {
