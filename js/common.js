@@ -116,7 +116,7 @@
         <a class="settings-link" href="#/${esc(ctx.id)}/settings"${ctx.tab === "settings" ? ' aria-current="page"' : ""}>${DH.icon("gear")}<span>Settings</span></a>
       </div>
     </header>
-    ${ctx.tab !== "today" && !ctx.teamGuessed && !DH.store.get("tipSettings", false) ? `<div class="banner tip" role="note"><span><strong>Tip:</strong> <a href="#/${esc(ctx.id)}/settings">Settings</a> (the gear under your team name) is where you protect players you would not trade or drop and tune how picky Waivers and Trades are${ctx.entry.sport === "nfl" ? ", or switch between KeepTradeCut and Dynasty Daddy values" : ""}. New here? <a href="#/how">How it works</a>.</span><button type="button" class="more" data-tip-dismiss>Got it</button></div>` : ""}
+    ${ctx.tab !== "today" && !ctx.teamGuessed && !DH.store.get("tipSettings", false) ? `<div class="banner tip" role="note"><span><strong>Tip:</strong> <a href="#/${esc(ctx.id)}/settings">Settings</a> is where you protect players you would not trade or drop and tune how picky Waivers and Trades are${ctx.entry.sport === "nfl" ? ", or switch between KeepTradeCut and Dynasty Daddy values" : ""}. New here? <a href="#/how">How it works</a>.</span><button type="button" class="more" data-tip-dismiss>Got it</button></div>` : ""}
     ${ctx.teamGuessed ? `<div class="banner"><span><strong>Pick your team.</strong> Suggestions are showing for ${esc(team)}. Choose yours in <a href="#/${esc(ctx.id)}/settings">Settings</a>, or add your Sleeper username on the <a href="#/leagues">Leagues</a> page so every league opens on your team.</span></div>` : ""}`;
   };
 
@@ -183,7 +183,7 @@
   // Same navigation and route names for football and basketball.
   DH.leagueTabs = [
     { id: "today", label: "Today" }, { id: "matchup", label: "Lineup" }, { id: "draft", label: "Draft" },
-    { id: "moves", label: "Waivers" }, { id: "trades", label: "Trades" }, { id: "team", label: "Roster" },
+    { id: "team", label: "Roster" }, { id: "moves", label: "Waivers" }, { id: "trades", label: "Trades" },
     { id: "league", label: "League" }, { id: "settings", label: "Settings", icon: "gear" },
   ];
   DH.leagueSummaryHtml = (ctx, render) => ["team", "league", "settings"].includes(ctx.tab)
@@ -809,9 +809,36 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAll(null); });
   }
 
-  // Settings is reached from the link under your team name, so it isn't repeated in the tab bar.
-  DH.subtabs = (ctx, tabs) => `<nav class="subtabs" aria-label="Sections">${tabs.filter((t) => t.id !== "settings").map((t) =>
-    `<a href="#/${esc(ctx.id)}/${t.id}"${t.id === ctx.tab ? ' aria-current="page"' : ""}${t.icon ? ` class="has-icon tab-${t.id}"` : ""}>${t.icon ? DH.icon(t.icon) : ""}<span>${esc(t.label)}</span>${t.badge ? ` <span class="count">${esc(t.badge)}</span>` : ""}</a>`).join("")}</nav>`;
+  // The four common decision screens stay visible on phones. The desktop
+  // keeps the full menu and header Settings link.
+  DH.subtabs = (ctx, tabs) => {
+    const secondary = tabs.filter(t => ["trades", "league", "settings"].includes(t.id));
+    const link = (t, extra = "") => {
+      const cls = [extra, t.icon ? `has-icon tab-${t.id}` : ""].filter(Boolean).join(" ");
+      return `<a href="#/${esc(ctx.id)}/${t.id}"${t.id === ctx.tab ? ' aria-current="page"' : ""}${cls ? ` class="${cls}"` : ""}>${t.icon ? DH.icon(t.icon) : ""}<span>${esc(t.label)}</span>${t.badge ? ` <span class="count">${esc(t.badge)}</span>` : ""}</a>`;
+    };
+    const active = secondary.find(t => t.id === ctx.tab);
+    return `<nav class="subtabs" aria-label="Sections">${tabs.filter(t => t.id !== "settings").map(t =>
+      link(t, secondary.includes(t) ? "section-secondary" : "")).join("")}
+      <details class="section-more"${active ? ' data-current="true"' : ""}>
+        <summary${active ? ` aria-label="More sections (current: ${esc(active.label)})"` : ""}>More<span aria-hidden="true" class="section-caret"></span></summary>
+        <div class="section-more-panel">${secondary.map(t => link(t)).join("")}</div>
+      </details></nav>`;
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("click", e => {
+      for (const menu of document.querySelectorAll(".section-more[open]")) {
+        if (!menu.contains(e.target) || e.target.closest?.(".section-more-panel a")) menu.open = false;
+      }
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") for (const menu of document.querySelectorAll(".section-more[open]")) {
+        const ownsFocus = menu.contains(document.activeElement);
+        menu.open = false;
+        if (ownsFocus) menu.querySelector("summary")?.focus();
+      }
+    });
+  }
 
   /** Re-render, then put keyboard focus back on the control with this selector, if it still exists. */
   DH.refocus = function (selector) {
