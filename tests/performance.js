@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { findTeam, weekStrength, replayLineup, averageAllPlay } = require("../js/performance.js");
+const { findTeam, weekStrength, replayLineup, averageAllPlay, matchupResult, pairedMatchups } = require("../js/performance.js");
 
 const teams = [
   { roster_id: 1, points: 102, matchup_id: 1, starters: ["a", "b"] },
@@ -44,4 +44,19 @@ assert.equal(replayLineup({ ...input, finalRow: { ...input.finalRow,
   players_points: { a: 15, b: 5 } } }).frontOffice.delta, null);
 assert.equal(replayLineup({ ...input, finalRow: { ...input.finalRow,
   players_points: { a: 15, b: 5, c: 0 } } }).frontOffice.delta, -5);
+assert.equal(matchupResult(0, 0), "T");
+assert.equal(matchupResult(0.1 + 0.2, 0.3), "T");
+assert.equal(matchupResult(100.01, 100), "W");
+assert.equal(matchupResult(99.99, 100), "L");
+assert.equal(matchupResult(null, 0), null);
+const pairedWeek = (actual, opponent, app, baseline) => ({
+  strength: { points: actual, opponentPoints: opponent },
+  replay: { frontOffice: { points: app }, baseline: { points: baseline } },
+});
+assert.deepEqual(pairedMatchups([
+  pairedWeek(100, 110, 120, 105), pairedWeek(100, 100, 100, 105),
+  pairedWeek(95, 100, 90, 85), pairedWeek(100, 110, null, 120),
+  pairedWeek(100, null, 120, 130), {},
+]), { compared: 3, excluded: 3, disagreements: 2, appBetter: 1, baselineBetter: 1,
+  actual: { W: 0, L: 2, T: 1 }, frontOffice: { W: 1, L: 1, T: 1 }, baseline: { W: 1, L: 2, T: 0 } });
 console.log("All scorecard tests passed");
