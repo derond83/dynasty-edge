@@ -84,4 +84,34 @@ function replayLineup({ slots, roster, players, projections, scoring, finalRow, 
 function averageAllPlay(weeks) {
   return weeks.length ? weeks.reduce((sum, w) => sum + (w.wins + w.ties / 2) / (w.teams - 1), 0) / weeks.length : null;
 }
-module.exports = { findTeam, weekStrength, replayLineup, averageAllPlay };
+// Compare like-for-like completed matchups. Missing opponent or either replay score
+// excludes the entire week. A tie is distinct from a loss, not an accidental flip.
+function matchupResult(points, opponentPoints) {
+  if (!number(points) || !number(opponentPoints)) return null;
+  const delta = points - opponentPoints;
+  return Math.abs(delta) < 1e-8 ? "T" : delta > 0 ? "W" : "L";
+}
+function pairedMatchups(weeks) {
+  const counts = () => ({ W: 0, L: 0, T: 0 });
+  const result = { compared: 0, excluded: 0, disagreements: 0, appBetter: 0, baselineBetter: 0,
+    actual: counts(), frontOffice: counts(), baseline: counts() };
+  const rank = { L: 0, T: 1, W: 2 };
+  for (const week of weeks) {
+    const opponent = week.strength?.opponentPoints;
+    const actual = matchupResult(week.strength?.points, opponent);
+    const app = matchupResult(week.replay?.frontOffice?.points, opponent);
+    const baseline = matchupResult(week.replay?.baseline?.points, opponent);
+    if (!actual || !app || !baseline) { result.excluded++; continue; }
+    result.compared++;
+    result.actual[actual]++;
+    result.frontOffice[app]++;
+    result.baseline[baseline]++;
+    if (app !== baseline) {
+      result.disagreements++;
+      if (rank[app] > rank[baseline]) result.appBetter++;
+      else result.baselineBetter++;
+    }
+  }
+  return result;
+}
+module.exports = { findTeam, weekStrength, replayLineup, averageAllPlay, matchupResult, pairedMatchups };

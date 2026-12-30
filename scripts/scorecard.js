@@ -4,7 +4,7 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { findTeam, weekStrength, replayLineup, averageAllPlay } = require("../js/performance.js");
+const { findTeam, weekStrength, replayLineup, averageAllPlay, matchupResult, pairedMatchups } = require("../js/performance.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const SLEEPER = "https://api.sleeper.app/v1";
@@ -140,17 +140,22 @@ async function main() {
       }
       weeks.push(rec);
     }
-    reports.push({ sport, name: snap.league.name, weeks, paired, pairedDelta });
+    const seasonRecord = snap.rosters.find(r => String(r.roster_id) === String(rosterId))?.settings;
+    reports.push({ sport, name: snap.league.name, weeks, paired, pairedDelta, seasonRecord, snapshotAt: snap.fetched });
   }
   if (!reports.length) { console.error("No eligible league/roster matched."); process.exitCode = 1; return; }
-  for (const { sport, name, weeks, paired, pairedDelta } of reports) {
+  for (const { sport, name, weeks, paired, pairedDelta, seasonRecord, snapshotAt } of reports) {
     console.log("\n## " + sport.toUpperCase() + " · " + clean(name));
+    if ([seasonRecord?.wins, seasonRecord?.losses, seasonRecord?.ties].every(Number.isInteger)) {
+      console.log("Sleeper roster record: " + [seasonRecord.wins, seasonRecord.losses, seasonRecord.ties].join("–") +
+        " (W–L–T, snapshot " + snapshotAt + "; playoff results may be separate).");
+    }
     console.log("| Week | Points | H2H by score | League rank | All-play W–T–L | vs median | Behind first | App replay Δ | Projections-only Δ |");
     console.log("|---:|---:|:---|:---|:---|---:|---:|---:|---:|");
     const valid = weeks.filter(w => w.strength);
     const h2h = { W: 0, L: 0, T: 0 };
     for (const { week, strength: s, replay } of valid) {
-      const result = s.opponentPoints == null ? "—" : s.points > s.opponentPoints ? "W" : s.points < s.opponentPoints ? "L" : "T";
+      const result = matchupResult(s.points, s.opponentPoints) ?? "—";
       if (result !== "—") h2h[result]++;
       console.log("| " + [week, fmt(s.points), result, s.rank + "/" + s.teams, [s.wins, s.ties, s.losses].join("–"),
         delta(s.medianDelta), fmt(s.topGap), delta(replay?.frontOffice.delta), delta(replay?.baseline.delta)].join(" | ") + " |");
@@ -162,16 +167,24 @@ async function main() {
       " across " + valid.length + " scored week(s).");
     if (sport === "nfl") console.log("App vs projections-only on " + paired + " comparable week(s): " +
       (paired ? delta(pairedDelta / paired) + " points per week (not a tuning verdict)." : "no reliable sample."));
+    if (sport === "nfl") {
+      const p = pairedMatchups(weeks);
+      const record = r => [r.W, r.L, r.T].join("–");
+      console.log("Paired matchup replay (" + p.compared + " comparable; " + p.excluded + " excluded; fixed opponent): " +
+        (p.compared ? "actual " + record(p.actual) + ", app " + record(p.frontOffice) + ", projections-only " + record(p.baseline) +
+          " (W–L–T). Policy outcomes differ " + p.disagreements + " time(s): app better " + p.appBetter + ", baseline better " + p.baselineBetter + "." :
+          "no reliable sample."));
+    }
     for (const w of weeks) {
       if (w.reason) console.log("Week " + w.week + ": " + w.reason + ".");
       if (w.replay) {
         const r = w.replay;
         const p = w.strength.opponentPoints;
-        const flip = p != null && r.frontOffice.points != null &&
-          (w.strength.points > p) !== (r.frontOffice.points > p);
+        const actual = matchupResult(w.strength.points, p), replayed = matchupResult(r.frontOffice.points, p);
+        const flip = actual != null && replayed != null && actual !== replayed;
         console.log("Week " + w.week + ": replay inputs " + w.commit +
           (r.frontOffice.delta == null || r.baseline.delta == null ? "; unresolved player outcomes or roster changes" : "") +
-          (flip ? "; replay changes whether you outscore that opponent, holding their score fixed" : "") + ".");
+          (flip ? "; replay changes matchup result, holding the opponent score fixed" : "") + ".");
       }
     }
     if (!weeks.length) console.log("No completed weeks in the selected season window.");
