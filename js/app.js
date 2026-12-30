@@ -180,6 +180,9 @@
       else { ctx.rosterId = ids[0]; ctx.teamGuessed = true; }
     }
     function draw() {
+      // A live-data callback from an older screen must not take over controls
+      // on the currently visible league page.
+      if (token !== current || !el.isConnected) return;
       sport.render(ctx, el);
       const name = DH.teamName(ctx.data, ctx.rosterId);
       if (!ctx.teamGuessed && store.get("teamName", "") !== name) { store.set("teamName", name); drawNav(entry.id); }

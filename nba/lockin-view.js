@@ -5,6 +5,8 @@
   const { esc } = DH.fmt;
   const API = "https://api.sleeper.com";
   const cache = new Map(); // "<season>:<week>" -> { at, schedule, stats } (or a pending promise)
+  const plans = new Map(); // cache only identical, fully specified model inputs
+  const redrawPending = new WeakSet();
   let current = null;      // the ctx on screen, for the lock buttons
 
   const etDate = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -48,7 +50,7 @@
           statsAt: Array.isArray(stats) ? now : have?.statsAt,
           projections: projections || have?.projections });
         cache.delete(`${key}:pending`);
-        rerender();
+        redrawVisible(rerender);
       }).catch(() => cache.delete(`${key}:pending`));
       cache.set(`${key}:pending`, p);
     }
@@ -57,7 +59,13 @@
 
   // Coming back to the tab: reload anything stale (the rerender asks for it).
   let onScreen = null;
-  const shown = () => onScreen && ["today", "matchup"].includes(onScreen.tab) && document.body.contains(onScreen.el);
+  const shown = () => onScreen && ["today", "matchup"].includes(onScreen.tab) && onScreen.el && document.body?.contains(onScreen.el);
+  // A pending request can outlive a navigation from Today to Lineup (or back).
+  // Let the visible page consume the result, not the detached page that fetched it.
+  function redrawVisible(fallback) {
+    if (shown()) onScreen.rerender();
+    else if (!onScreen?.el) fallback(); // headless fixture or initial render
+  }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && shown()) onScreen.rerender();
   });
@@ -80,10 +88,10 @@
    * sp: { chips(groups), groupsOf(id), fits(id, slot) }
    */
   DH.lockinHtml = function (ctx, sp) {
-    current = ctx; onScreen = ctx;
+    if (!ctx.el || ctx.el.isConnected) { current = ctx; onScreen = ctx; }
     const proj = window.PROJ_NBA;
     if (!proj) {
-      DH.loadScript("data/nba/proj.js").then(ctx.rerender, () => {});
+      DH.loadScript("data/nba/proj.js").then(() => redrawVisible(ctx.rerender), () => {});
       return '<div class="loading" role="status">Loading matchup projections…</div>';
     }
     const data = ctx.data, league = data.league, players = data.players || {};
@@ -98,7 +106,7 @@
       if (!mHave) cache.set(mkey, { at: 0, list: (data.matchups && data.matchups.week === week ? data.matchups.teams : null) || [] });
       cache.set(`${mkey}:pending`, true);
       DH.sleeper.get(`/league/${ctx.id}/matchups/${week}`)
-        .then((m) => { cache.set(mkey, { at: Date.now(), list: m || [] }); ctx.rerender(); })
+        .then((m) => { cache.set(mkey, { at: Date.now(), list: m || [] }); redrawVisible(ctx.rerender); })
         .catch(() => {}).finally(() => cache.delete(`${mkey}:pending`));
     }
     const matchups = (cache.get(mkey) || {}).list || [];
@@ -156,8 +164,20 @@
       }
       const { locks, inferred, uncertain } = window.LockIn.lockEvidence(starters.slice(0, slots.length),
         m?.starters_points || [], id => ps[id]?.games, marked);
-      const plan = window.LockIn.plan({ slots, fits: sp.fits, players: ps, locks: extra.opponent ? inferred : locks, today, cushion: sp.cushion || 0, ...extra });
-      return { plan, ps, starters, locks, inferred, uncertain };
+      const planInputs = { slots, fits: sp.fits, players: ps, locks: extra.opponent ? inferred : locks, today, cushion: sp.cushion || 0, ...extra };
+      // Repeated rendering and the user's own lock changes don't change the
+      // opponent's plan. Reuse only identical inputs including eligibility,
+      // fresh game data, settings and the recorded/inferred locks.
+      const signature = JSON.stringify([planInputs, Object.keys(ps).map(id => slots.map(s => sp.fits(id, s))),
+        starters, locks, inferred, uncertain]);
+      const key = `${ctx.id}:${season}:${week}:${roster.roster_id}:${extra.opponent ? "opp" : "mine"}:${!!extra.rosterTargets}`;
+      const previous = plans.get(key);
+      if (previous?.signature === signature) return previous.result;
+      const plan = window.LockIn.plan(planInputs);
+      const result = { plan, ps, starters, locks, inferred, uncertain };
+      if (plans.size >= 16 && !plans.has(key)) plans.delete(plans.keys().next().value);
+      plans.set(key, { signature, result });
+      return result;
     }
 
     const mineRoster = data.rosters.find((r) => String(r.roster_id) === String(ctx.rosterId));
@@ -289,16 +309,16 @@
         return `<span class="nba-score nba-score-neutral"><small>${title}</small><span>${note}</span></span>`;
       }
       if (!Number.isFinite(g.pts)) return "";
-      const own = isSameGame(l, g);
+      const own = !!isSameGame(l, g);
       const hint = slot != null && !l && isSameGame(me.inferred[slot], g);
       const canRecord = slot != null && g.gid != null;
       const allowCall = !l && d?.game === g && !(waitForLive && d.moveFrom != null);
-      const label = own ? "Locked ✓" : hint ? "Check lock"
-        : allowCall ? (d.rec === "lock" ? "Lock if open" : "Hold") : slot == null ? "Bench" : "Finished";
+      const label = own ? "Locked ✓" : hint ? "Record lock"
+        : allowCall ? (d.rec === "lock" ? "Lock if open" : "Hold") : slot == null ? "Bench" : "Record lock";
       const kind = own ? "recorded" : hint ? "hold" : allowCall ? d.rec : "neutral";
       const content = `<small>${title}</small><strong>${f1(g.pts)}</strong><span>${label}</span>`;
       if (!canRecord) return `<span class="nba-score nba-score-${kind}">${content}</span>`;
-      const action = own ? `data-unlockin="${slot}"` : `data-lockin="${slot}" data-pts="${g.pts}" data-date="${esc(g.date)}"`;
+      const action = `${own ? "data-unlockin" : "data-lockin"}="${slot}" data-pts="${g.pts}" data-date="${esc(g.date)}"`;
       const aria = own ? "Remove lock record for" : "Record Sleeper lock for";
       return `<button type="button" class="nba-score nba-score-${kind}" ${action} data-pid="${esc(pid)}"
         data-gid="${esc(g.gid)}" aria-pressed="${own}" aria-label="${aria} ${esc(pname(pid))}, ${title}, ${f1(g.pts)} points">${content}</button>`;
@@ -332,7 +352,7 @@
 
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-lockin], [data-unlockin], [data-lockin-refresh]");
-    if (!b || !current || !current.el?.contains(b)) return;
+    if (!b || !current || !current.el?.isConnected || !current.el.contains(b)) return;
     const proj = window.PROJ_NBA, ctx = current;
     const season = Number(ctx.data.state?.season || proj.season), week = Number(ctx.data.state?.week || proj.week);
     const store = lockStore(ctx, season, week);
@@ -344,9 +364,47 @@
     if (b.dataset.lockin != null) store.set(b.dataset.lockin, { pid: b.dataset.pid, pts: Number(b.dataset.pts),
       date: b.dataset.date, gid: b.dataset.gid, recordedAt: new Date().toISOString() });
     else store.set(b.dataset.unlockin, null);
-    ctx.rerender();
-    const score = Array.from(ctx.el.querySelectorAll("button.nba-score"))
-      .find(el => el.dataset.pid === b.dataset.pid && el.dataset.gid === b.dataset.gid);
-    score?.focus({ preventScroll: true });
+    // Confirm storage immediately before recalculating the more expensive plan.
+    // A clicked score records a real Sleeper lock; it must be reversible.
+    const saved = lockStore(ctx, season, week).slots;
+    const slot = b.dataset.lockin ?? b.dataset.unlockin;
+    const marked = saved[slot];
+    const recorded = b.dataset.lockin != null && String(marked?.gid) === String(b.dataset.gid) && String(marked?.pid) === String(b.dataset.pid);
+    const ok = b.dataset.lockin != null ? recorded : !marked;
+    const status = ctx.el.querySelector("[data-nba-today-status]");
+    if (!ok) {
+      if (status) status.textContent = "Could not save your lock record in this browser. Try again.";
+      return;
+    }
+    if (status) status.textContent = recorded ? "Lock recorded. Updating Today…" : "Lock removed. Updating Today…";
+    const markTile = (tile, isRecorded) => {
+      tile.setAttribute("aria-pressed", String(isRecorded));
+      if (isRecorded) { delete tile.dataset.lockin; tile.dataset.unlockin = slot; }
+      else { delete tile.dataset.unlockin; tile.dataset.lockin = slot; }
+      tile.classList.toggle("nba-score-recorded", isRecorded);
+      const label = tile.querySelector("span");
+      if (label) label.textContent = isRecorded ? "Locked ✓" : "Record lock";
+      const aria = tile.getAttribute?.("aria-label");
+      if (aria) tile.setAttribute("aria-label", aria.replace(/^(Record Sleeper lock for|Remove lock record for)/,
+        isRecorded ? "Remove lock record for" : "Record Sleeper lock for"));
+    };
+    if (recorded) for (const previous of ctx.el.querySelectorAll("button[data-unlockin]")) {
+      if (previous !== b && previous.dataset.unlockin === slot) markTile(previous, false);
+    }
+    markTile(b, recorded);
+    // Allow the feedback to paint before recomputing. Never redraw a screen that
+    // the user has already left, and always read the most recent saved marks.
+    if (redrawPending.has(ctx)) return;
+    redrawPending.add(ctx);
+    const redraw = () => {
+      redrawPending.delete(ctx);
+      if (!ctx.el.isConnected || current !== ctx) return;
+      ctx.rerender();
+      const score = Array.from(ctx.el.querySelectorAll("button.nba-score"))
+        .find(el => el.dataset.pid === b.dataset.pid && el.dataset.gid === b.dataset.gid);
+      score?.focus({ preventScroll: true });
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(redraw, 0));
+    else redraw();
   });
 })();
