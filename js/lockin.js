@@ -138,14 +138,38 @@
     // optimal-stopping value attainable without double-counting flexible players.
     // Cache because many simulation paths encounter the same open slots, players,
     // and remaining games. A future player may have several chances at a score.
-    const futureCache = new Map();
-    function futureValue(open, gone, k, omitPlayer = -1, omitSlot = -1) {
-      const key = open.map((v, i) => v && i !== omitSlot ? 1 : 0).join("") + ":" +
-        gone.map((v, p) => v || p === omitPlayer ? 1 : 0).join("") + ":" + k.join(",");
-      if (futureCache.has(key)) return futureCache.get(key);
-      const order = ids.map((id, p) => ({ p, value: info[id].holdFrom[k[p]] ?? 0 }))
-        .filter(({ p, value }) => !gone[p] && p !== omitPlayer && value > 0)
-        .sort((a, b) => b.value - a.value);
+    // Every simulation advances the same scheduled games, whether or not a
+    // player is seated, so the morning's remaining-game index is deterministic.
+    // Pre-sort the available value by morning once, and key matching by the
+    // remaining players and slots instead of allocating arrays on every call.
+    const futureCache = days.map(() => new Map()).concat([new Map()]);
+    const futureOrders = [];
+    let remaining = new Array(P).fill(0);
+    for (let d = 0; d <= days.length; d++) {
+      futureOrders.push(ids.map((id, p) => ({ p, value: info[id].holdFrom[remaining[p]] ?? 0 }))
+        .filter(item => item.value > 0).sort((a, b) => b.value - a.value));
+      if (d < days.length) {
+        remaining = remaining.slice();
+        for (let p = 0; p < P; p++) if (gameOn[p][d] >= 0) remaining[p] = gameOn[p][d] + 1;
+      }
+    }
+    // A numeric mask is exact up to 52 bits. Larger rosters retain a string key.
+    const numericKeys = S + P <= 52;
+    const slotBits = o.slots.map((_, i) => 2 ** i);
+    const playerBits = ids.map((_, p) => 2 ** (S + p));
+    function futureValue(open, gone, day, omitPlayer = -1, omitSlot = -1) {
+      let key;
+      if (numericKeys) {
+        key = 0;
+        for (let i = 0; i < S; i++) if (open[i] && i !== omitSlot) key += slotBits[i];
+        for (let p = 0; p < P; p++) if (gone[p] || p === omitPlayer) key += playerBits[p];
+      } else {
+        key = open.map((v, i) => v && i !== omitSlot ? 1 : 0).join("") + ":" +
+          gone.map((v, p) => v || p === omitPlayer ? 1 : 0).join("");
+      }
+      const cache = futureCache[day];
+      const cached = cache.get(key);
+      if (cached !== undefined) return cached;
       const assigned = new Array(S).fill(-1);
       const place = (p, seen) => {
         for (const i of narrowFirst) {
@@ -155,13 +179,19 @@
         }
         return false;
       };
-      let value = 0;
-      for (const item of order) if (place(item.p, new Array(S).fill(false))) value += item.value;
-      if (futureCache.size < 20000) futureCache.set(key, value);
+      const capacity = open.reduce((n, v, i) => n + Number(v && i !== omitSlot), 0);
+      let value = 0, seated = 0;
+      for (const item of futureOrders[day]) {
+        if (seated === capacity) break;
+        if (!gone[item.p] && item.p !== omitPlayer && place(item.p, new Array(S).fill(false))) {
+          value += item.value; seated++;
+        }
+      }
+      if (cache.size < 20000) cache.set(key, value);
       return value;
     }
-    const futureCost = (p, slot, open, gone, k) => Math.max(0,
-      futureValue(open, gone, k) - futureValue(open, gone, k, p, slot));
+    const futureCost = (p, slot, open, gone, day) => Math.max(0,
+      futureValue(open, gone, day) - futureValue(open, gone, day, p, slot));
 
     /**
      * Expected rest-of-week points from the open slots under the policy, for one variant:
@@ -209,11 +239,12 @@
           order.sort((a, b) => cand[b] - cand[a]);
           for (const p of order) {
             const h = info[ids[p]].holdFrom[k[p]];
+            if (h != null && cand[p] < h) continue;
             const slot = last.findIndex((row, i) => open[i] && row?.[0] === p);
             // Two interchangeable slots can still be scarce when two better
             // players are coming. Compare the whole eligible future lineup.
-            const opportunity = slot < 0 ? Infinity : futureCost(p, slot, open, gone, k);
-            if (cand[p] >= opportunity - 1e-8 && (h == null || cand[p] >= h)) {
+            const opportunity = slot < 0 ? Infinity : futureCost(p, slot, open, gone, d);
+            if (cand[p] >= opportunity - 1e-8) {
               const i = lockInto(p); if (i >= 0) total += cand[p];
             }
           }
@@ -370,7 +401,7 @@
       // decisions, but not when it would sacrifice an available better bench option.
       const open = o.slots.map((_, i) => openIdx.includes(i) && !(i in forced));
       const gone = ids.map(q => Object.values(forced).includes(q));
-      const floor = futureCost(ix[id], lockSlot, open, gone, new Array(P).fill(0));
+      const floor = futureCost(ix[id], lockSlot, open, gone, 0);
       if (floor > (p.hold ?? 0) + 0.25 && floor > x + 0.25) benchPressure = true;
       const protect = benchAlternative || benchPressure;
       // In win mode, taking a safe score rather than chasing upside is

@@ -203,7 +203,9 @@ async function run() {
   env.Date = Date;
   env.PROJ_NFL = projSaved;
 
-  env.document = { addEventListener() {} };
+  const lockHandlers = {};
+  env.document = { addEventListener: (kind, handler) => { lockHandlers[kind] = handler; },
+    body: { contains: el => !!el?.isConnected } };
   load("js/lockin.js");
   load("nba/lockin-view.js");
   env.DH.loadScript = async () => {};
@@ -286,6 +288,45 @@ async function run() {
   assert.match(recordedGrid, /data-gid="earlier" aria-pressed="true"/);
   assert.match(recordedGrid, /56.5 locked/);
   assert.doesNotMatch(after + recordedGrid, /Recorded points differ|Front Office is using your recorded games/);
+  // Exercise the actual delegated click handler, including a delayed render
+  // from a previous screen. The grid must record/removal immediately, and a
+  // stale screen must not steal the currently visible grid's click handler.
+  let activeRedraws = 0, lockStatus = { textContent: "" };
+  const label = { textContent: "Record lock" }, classes = new Set(), attrs = {};
+  const tile = { dataset: { lockin: "0", pts: "110", date: yesterday, pid: lockId, gid: "past" },
+    classList: { toggle: (k, v) => v ? classes.add(k) : classes.delete(k) },
+    querySelector: () => label, setAttribute: (k, v) => { attrs[k] = v; },
+    hasAttribute: () => false, focus() {} };
+  const visible = { isConnected: true, contains: el => el === tile,
+    querySelector: () => lockStatus, querySelectorAll: () => [tile] };
+  const detached = { isConnected: false, contains: () => false };
+  const activeCtx = { ...planCtx, el: visible, rerender: () => activeRedraws++ };
+  nbaSaved = null;
+  env.DH.lockinHtml(activeCtx, planSp);
+  env.DH.lockinHtml({ ...planCtx, el: detached }, planSp);
+  const tap = () => lockHandlers.click({ target: { closest: () => tile } });
+  tap();
+  assert.equal(nbaSaved.slots[0].gid, "past");
+  assert.equal(attrs["aria-pressed"], "true");
+  assert.equal(tile.dataset.unlockin, "0");
+  assert.ok(classes.has("nba-score-recorded"));
+  assert.match(lockStatus.textContent, /Lock recorded/);
+  assert.equal(activeRedraws, 1);
+  tap();
+  assert.equal(nbaSaved.slots[0], undefined);
+  assert.equal(attrs["aria-pressed"], "false");
+  assert.equal(tile.dataset.lockin, "0");
+  assert.equal(activeRedraws, 2);
+  tap(); // a quick repeat after undo retains original score/date
+  assert.equal(nbaSaved.slots[0].pts, 110);
+  assert.equal(nbaSaved.slots[0].date, yesterday);
+  tap();
+  const blockedCtx = { ...activeCtx, store: { get: (k, d) => d, set() {} } };
+  env.DH.lockinHtml(blockedCtx, planSp);
+  tap();
+  assert.match(lockStatus.textContent, /Could not save/);
+  assert.equal(attrs["aria-pressed"], "false");
+  visible.isConnected = false;
   const later = Date.now() + 6 * 60_000;
   env.Date = class extends Date { static now() { return later; } };
   env.fetch = async () => { throw new Error("Offline during refresh"); };
