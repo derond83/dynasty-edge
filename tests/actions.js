@@ -58,6 +58,15 @@ async function run() {
   assert.match(fullTrade, /utility −615/);
   assert.doesNotMatch(brief(nbaTrade, true), /See the numbers|10th of 10|\+625/);
   assert.match(brief({ ...nbaTrade, myStarterGain: -1 }, true), /weakens your starting lineup/);
+  // Deterministic card coverage: qualifying trade ideas are not guaranteed by a
+  // changing league snapshot. Exercise both shared card states directly.
+  const fixtureCards = env.DH.tradeCards([nbaTrade], nbaInfo, {
+    meta: () => "", partner: () => "<Rival>", playerDetails: () => "",
+  }, 10);
+  assert.match(fixtureCards, /You give[\s\S]*You get[\s\S]*Why it helps you[\s\S]*See the numbers/);
+  assert.match(fixtureCards, /data-analyze-trade="0">Analyze this trade/);
+  assert.doesNotMatch(fixtureCards, /Fills their|Fair:|Your starters \+/);
+  assert.equal(env.DH.tradeCards([], nbaInfo, {}, 10), "");
 
   const waiver = { add: { name: "<Bench pick>", injury: "Questionable" }, drop: { name: "Drop choice" }, kind: "balance", fixes: ["LB"] };
   const waiverCards = env.DH.waiverCards([waiver, { add: { name: "Center add" }, fills: ["C"] }], {
@@ -108,14 +117,26 @@ async function run() {
     env.DH.sports[sport].render({ ...o, tab: "moves" }, el);
     assert.match(el.innerHTML, /Recommended moves/);
     assert.doesNotMatch(el.innerHTML, /data-protect-player|data-lock=/);
-    env.DH.sports[sport].render({ ...o, tab: "trades" }, el);
+    // The real analysis may legitimately find no qualifying offers. Capture
+    // the count passed to the renderer, not a hard-coded assumption about data.
+    let tradeCount = null;
+    const realTradeCards = env.DH.tradeCards;
+    env.DH.tradeCards = (trades, ...args) => {
+      tradeCount = trades.length;
+      return realTradeCards(trades, ...args);
+    };
+    try { env.DH.sports[sport].render({ ...o, tab: "trades" }, el); }
+    finally { env.DH.tradeCards = realTradeCards; }
+    assert.notEqual(tradeCount, null, sport + " trade renderer called");
     assert.match(el.innerHTML, /Manage protected players/);
     assert.match(el.innerHTML, /data-trade-analyzer/);
-    assert.match(el.innerHTML, /data-analyze-trade/);
     assert.doesNotMatch(el.innerHTML, /data-protect-player|data-lock=/);
-    {
+    assert.equal((el.innerHTML.match(/data-analyze-trade="/g) || []).length, tradeCount);
+    if (tradeCount > 0) {
       assert.match(el.innerHTML, /You give[\s\S]*You get[\s\S]*Why it helps you[\s\S]*See the numbers/);
       assert.doesNotMatch(el.innerHTML, /Fills their|Fair:|Your starters \+/);
+    } else {
+      assert.match(el.innerHTML, /No trade (recommended|passes every test right now)/);
     }
     const settings = { ...o, tab: "settings" };
     env.DH.sports[sport].render(settings, el);
