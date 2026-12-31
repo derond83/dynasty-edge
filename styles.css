@@ -213,7 +213,7 @@ code { background: var(--sunk); border: 1px solid var(--line); border-radius: 4p
 .appbar { position: sticky; top: 0; z-index: 5; background: var(--ink); color: var(--bg); box-shadow: 0 1px 0 rgba(0, 0, 0, .2); }
 .appbar-row { max-width: 1180px; margin: 0 auto; padding: 10px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .appbar:has(.league-tabs[hidden]) .appbar-row { padding-bottom: 10px; }
-.wordmark { font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; letter-spacing: .06em; text-transform: uppercase; color: var(--bg); text-decoration: none; }
+.wordmark { font-family: var(--font-display); font-weight: 700; font-size: 1.3rem; letter-spacing: .035em; text-transform: uppercase; color: var(--bg); text-decoration: none; white-space: nowrap; }
 .manage { display: inline-flex; align-items: center; min-height: 44px; color: var(--bg); opacity: .8; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 6px 10px; border-radius: var(--r); }
 .manage:hover, .manage[aria-current] { opacity: 1; background: rgba(255, 255, 255, .12); }
 .league-tabs { max-width: 1180px; margin: 0 auto; padding: 8px 16px 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
@@ -254,7 +254,11 @@ a.more { text-decoration: none; color: var(--ink); display: inline-flex; align-i
 .lrow:first-child { border-top: 0; }
 .lrow-text { display: grid; flex: 1 1 200px; min-width: 0; }
 .lrow .lname { font-weight: 600; }
-.lrow-actions { display: flex; gap: 8px; align-items: center; }
+.lrow-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.league-order { display: inline-flex; gap: 4px; }
+.league-order-btn { width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem; }
+.league-order-btn:disabled { opacity: .35; cursor: default; border-color: var(--line); }
+.league-order-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Basketball positions and draft board */
 [data-g="G"] { --pc: var(--wr); } [data-g="F"] { --pc: var(--rb); } [data-g="C"] { --pc: var(--dl); }
@@ -364,7 +368,7 @@ button.info .icon { vertical-align: 0; }
 /* Brand, app links, footer */
 .appbar { padding-top: env(safe-area-inset-top); }
 .wordmark { display: inline-flex; align-items: center; gap: 8px; }
-.wordmark img { display: block; border-radius: 6px; }
+.wordmark img { display: block; flex: 0 0 32px; border-radius: 8px; }
 .appbar-links { display: flex; gap: 2px; }
 @media (max-width: 420px) { #how-link { display: none; } }
 .site-foot { margin-top: 40px; padding-top: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; display: grid; gap: 6px; }

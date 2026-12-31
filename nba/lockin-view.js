@@ -14,7 +14,17 @@
   const f1 = (v) => (v == null ? "–" : v.toFixed(1));
   const gameDay = (g, today) => g.date === today ? "today" : dayName(g.date);
   const tip = (g, today) => `${gameDay(g, today)} ${g.home ? "vs" : "at"} ${esc(g.opp)}`;
-  const pct = (v) => `${Math.round(v * 100)}%`;
+  // Own-score odds, not the chance of winning the matchup or beating the
+  // lineup target. Do not imply certainty from a ten-game sample.
+  const beatOdds = d => {
+    if (!d.left) return "No games left";
+    const games = `${d.left} game${d.left === 1 ? "" : "s"} left`;
+    if (!Number.isFinite(d.pBeat) || d.nHist < window.LockIn.DEFAULTS.minHist)
+      return `Limited history · ${games}`;
+    const rounded = Math.round(d.pBeat * 100);
+    const pct = rounded <= 0 ? "&lt;1%" : rounded >= 100 ? "&gt;99%" : `${rounded}%`;
+    return `Est. ${pct} to beat ${f1(d.x)} · ${games}`;
+  };
 
   const STALE = 5 * 60 * 1000; // reload live data older than this when the page is shown again
 
@@ -237,7 +247,8 @@
         : d.why === "cushion" ? "Close enough to your target under your lock settings."
         : "The model prefers taking these points over waiting.";
       return `<li><strong>${unknownSlots.has(d.slot) || d.moveFrom != null && lineupConditional ? "If still open: " : ""}Lock ${esc(pname(d.pid))} for ${f1(d.x)}</strong>
-        <span>Target ${f1(d.lockAt)} · ${move}${lockDeadline(d)}. ${why}</span></li>`;
+        <span>Target ${f1(d.lockAt)} · ${beatOdds(d)}</span>
+        <span>${move}${lockDeadline(d)}. ${why}</span></li>`;
     });
     const moveItems = starts.map(x => {
       const from = me.ps[x.pid].slot, cur = me.starters[x.slot];
@@ -252,6 +263,7 @@
       d.benchPressure ? "Your remaining bench games make this slot worth keeping open." :
       d.why === "replace" || d.instead ? "Keep the slot available for another player." : "Wait for another chance at a better score.";
     const holdItems = holdNow.map(d => `<li><strong>Hold ${esc(pname(d.pid))}’s ${f1(d.x)} · target ${f1(d.lockAt)}</strong>
+      <span>${beatOdds(d)}</span>
       <span>${benchReason(d)} ${!d.benchAlternative && nextFor(d) ? `Check again after his game ${tip(nextFor(d), today)}.` : ""}</span></li>`);
     const anyLive = Object.keys(me.ps).some(live);
     const alreadySet = T.startNow.filter(x => x.already).length;
@@ -326,7 +338,7 @@
     const rows = playersInGrid.map(({ slot, pid }) => {
       const info = P.info[pid], d = byPid[pid], next = P.nextTargets[pid], l = slot != null && locks[slot];
       const target = l ? `<strong>${f1(l.pts)} locked</strong>`
-        : d ? `<strong>${f1(d.lockAt)}+</strong><small> for the posted game</small>`
+        : d ? `<strong>${f1(d.lockAt)}+</strong><small class="nba-beat-odds">${beatOdds(d)}</small>`
         : next ? `<strong>${f1(next.lockAt)}+</strong><small> if started ${gameDay(next.game, today)}</small>`
         : info?.upcoming.length ? '<small>No open-slot target</small>' : "—";
       const games = pid ? me.ps[pid]?.games || [] : [];
