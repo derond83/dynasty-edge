@@ -1,4 +1,4 @@
-// "How it works": a plain-language tour of what Front Office does and where its numbers come from.
+// "How it works": a plain-language tour of what Dynasty Edge does and where its numbers come from.
 (function () {
   "use strict";
   const DH = window.DH;
@@ -6,8 +6,8 @@
   const card = (title, body) => `<section class="card section how-card"><h2>${title}</h2>${body}</section>`;
 
   DH.howHtml = () => `<div class="stack how-page">
-    <header class="top"><div class="brand"><span class="eyebrow">Front Office</span><h1>How it works</h1></div></header>
-    <p class="lead">Front Office is a second opinion for your Sleeper dynasty league. It reads your league from Sleeper, puts a value on
+    <header class="top"><div class="brand"><span class="eyebrow">Dynasty Edge</span><h1>How it works</h1></div></header>
+    <p class="lead">Dynasty Edge is a second opinion for your Sleeper dynasty league. It reads your league from Sleeper, puts a value on
       every player, and points out the moves, trades and lineup calls worth a look. It never changes anything in Sleeper; you
       decide and make the moves there.</p>
 
@@ -17,7 +17,7 @@
       <p><strong>Football offense</strong> uses KeepTradeCut's dynasty values, or Dynasty Daddy's if you pick it in Settings. They're
         crowdsourced trade values, so they reflect what managers will actually pay. Superflex and tight-end premium leagues get the
         matching values.</p>
-      <p><strong>Football IDP</strong> (if your league has defenders): nobody publishes trade values for them, so Front Office builds its
+      <p><strong>Football IDP</strong> (if your league has defenders): nobody publishes trade values for them, so Dynasty Edge builds its
         own from three seasons of stats scored with your league's settings. Tackles and sacks count most; interceptions and other big
         plays are mostly luck and count less. It then checks against the FantasyPros dynasty rankings and adjusts for age.</p>
       <p><strong>Basketball</strong> uses Hashtag Basketball's dynasty rankings and its crowdsourced keeper values.</p>
@@ -62,7 +62,7 @@
         trade piece.</p>`)}
 
     ${card("Your data and other devices", `
-      <p>Front Office only reads Sleeper's public data; it never needs your Sleeper password. Your leagues and settings are saved in your
+      <p>Dynasty Edge only reads Sleeper's public data; it never needs your Sleeper password. Your leagues and settings are saved in your
         browser and, so they follow you to your phone and other browsers, in one copy filed under a random sync key only your devices
         know. No email, password or name is collected.</p>
       <p>To use it on another device, open <strong>Leagues → Sync across devices → Copy sync link</strong> and open the link there.</p>`)}
@@ -70,7 +70,7 @@
     ${card("Good to know", `
       <ul>
         <li>These are suggestions from public data, not certainties. Values lag breaking news by a few hours.</li>
-        <li>Everyone in your league can use Front Office too, and can see the same ideas for any team.</li>
+        <li>Everyone in your league can use Dynasty Edge too, and can see the same ideas for any team.</li>
         <li>On a phone, use your browser's <em>Add to Home Screen</em> to get an app icon.</li>
         <li>Something looks wrong, or there's a feature you want? <button type="button" class="linklike" data-feedback>Send feedback</button>.</li>
       </ul>`)}

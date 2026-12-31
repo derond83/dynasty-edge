@@ -102,7 +102,7 @@
         if (!rows.length) { status.textContent = "No decisions to export yet."; return; }
         const url = root.URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }));
         const a = doc.createElement("a");
-        a.href = url; a.download = "front-office-private-decisions.json"; a.click();
+        a.href = url; a.download = "dynasty-edge-private-decisions.json"; a.click();
         root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);
         status.textContent = "Exported. Keep the file private.";
       } else if (btn.dataset.foDecisions === "clear" && root.confirm("Clear the private decision log on this device?")) {

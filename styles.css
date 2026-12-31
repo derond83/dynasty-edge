@@ -5,7 +5,7 @@
   --ink: #15202b;
   --muted: #5a6876;
   --line: #d9e0e7;
-  --accent: #c2561a;
+  --accent: #234fce;
   --accent-ink: #ffffff;
   --qb: #c8372d; --rb: #13866a; --wr: #2563c9; --te: #b26a00;
   --dl: #7b47c4; --lb: #0e7490; --db: #b03a7a;
@@ -24,7 +24,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0e141a; --surface: #161f28; --sunk: #121a22; --ink: #e5ecf2; --muted: #93a2b0; --line: #26333f;
-    --accent: #f08a45; --accent-ink: #1a0f06;
+    --accent: #8eabff; --accent-ink: #0c1530;
     --qb: #ff7a70; --rb: #45c39c; --wr: #6fa2ff; --te: #f2b84b; --dl: #b48cff; --lb: #4cc3dd; --db: #f27fbf;
     --good: #5fd08f; --warn: #f2b84b; --bad: #ff7d78;
     --good-bg: #133222; --warn-bg: #3a2b0c; --bad-bg: #3d1a1a;
@@ -34,7 +34,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #0e141a; --surface: #161f28; --sunk: #121a22; --ink: #e5ecf2; --muted: #93a2b0; --line: #26333f;
-  --accent: #f08a45; --accent-ink: #1a0f06;
+  --accent: #8eabff; --accent-ink: #0c1530;
   --qb: #ff7a70; --rb: #45c39c; --wr: #6fa2ff; --te: #f2b84b; --dl: #b48cff; --lb: #4cc3dd; --db: #f27fbf;
   --good: #5fd08f; --warn: #f2b84b; --bad: #ff7d78;
   --good-bg: #133222; --warn-bg: #3a2b0c; --bad-bg: #3d1a1a;
@@ -210,14 +210,14 @@ code { background: var(--sunk); border: 1px solid var(--line); border-radius: 4p
 
 .skip { position: absolute; left: -999px; top: 8px; background: var(--surface); padding: 8px 12px; border-radius: var(--r); z-index: 10; }
 .skip:focus { left: 8px; }
-.appbar { position: sticky; top: 0; z-index: 5; background: var(--ink); color: var(--bg); box-shadow: 0 1px 0 rgba(0, 0, 0, .2); }
+.appbar { position: sticky; top: 0; z-index: 5; background: #100c41; color: #fff5df; box-shadow: 0 1px 0 rgba(0, 0, 0, .2); }
 .appbar-row { max-width: 1180px; margin: 0 auto; padding: 10px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .appbar:has(.league-tabs[hidden]) .appbar-row { padding-bottom: 10px; }
-.wordmark { font-family: var(--font-body); font-weight: 700; font-size: 1.08rem; letter-spacing: .025em; text-transform: uppercase; color: var(--bg); text-decoration: none; white-space: nowrap; }
-.manage { display: inline-flex; align-items: center; min-height: 44px; color: var(--bg); opacity: .8; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 6px 10px; border-radius: var(--r); }
+.wordmark { font-family: var(--font-body); font-weight: 700; font-size: 1.12rem; font-style: italic; letter-spacing: .025em; text-transform: uppercase; color: #fff5df; text-decoration: none; white-space: nowrap; }
+.manage { display: inline-flex; align-items: center; min-height: 44px; color: #fff5df; opacity: .85; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 6px 10px; border-radius: var(--r); }
 .manage:hover, .manage[aria-current] { opacity: 1; background: rgba(255, 255, 255, .12); }
 .league-tabs { max-width: 1180px; margin: 0 auto; padding: 8px 16px 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
-.ltab { display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; min-height: 44px; border-radius: var(--r) var(--r) 0 0; color: var(--bg); text-decoration: none; opacity: .75; white-space: nowrap; flex: 0 0 auto; max-width: 280px; }
+.ltab { display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; min-height: 44px; border-radius: var(--r) var(--r) 0 0; color: #fff5df; text-decoration: none; opacity: .85; white-space: nowrap; flex: 0 0 auto; max-width: 280px; }
 .ltab:hover { opacity: 1; background: rgba(255, 255, 255, .08); }
 .ltab[aria-current] { opacity: 1; background: var(--bg); color: var(--ink); }
 .ltab-text { display: grid; line-height: 1.15; min-width: 0; }

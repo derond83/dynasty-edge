@@ -337,7 +337,7 @@ async function run() {
   assert.match(recordedGrid, /56.5 locked/);
   assert.doesNotMatch(after + recordedGrid, /Est\. 19%|to beat 110\.0/);
   assert.doesNotMatch(full + lockEl.innerHTML, /Est\. .* to beat/);
-  assert.doesNotMatch(after + recordedGrid, /Recorded points differ|Front Office is using your recorded games/);
+  assert.doesNotMatch(after + recordedGrid, /Recorded points differ|Dynasty Edge is using your recorded games/);
   // Exercise the actual delegated click handler, including a delayed render
   // from a previous screen. The grid must record/removal immediately, and a
   // stale screen must not steal the currently visible grid's click handler.

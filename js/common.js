@@ -142,7 +142,7 @@
     const query = protectedQuery.get(protectKey(ctx)) || "";
     const matches = rows.filter(p => findText(p.name).includes(findText(query))).length;
     return `<div class="protected-panel">
-      <p>Check any player you want Front Office to leave out of trade and drop suggestions. This doesn’t change anything in Sleeper.</p>
+      <p>Check any player you want Dynasty Edge to leave out of trade and drop suggestions. This doesn’t change anything in Sleeper.</p>
       <div class="protected-tools"><label for="protect-search-${esc(ctx.id)}">Find a rostered player</label>
         <input type="search" id="protect-search-${esc(ctx.id)}" data-protect-search value="${esc(query)}" placeholder="Player name">
         <span class="small muted" role="status" data-protect-count>${rows.filter(p => locked.has(String(p.id))).length} protected</span></div>

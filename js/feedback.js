@@ -18,10 +18,10 @@
   function open() {
     if (!dialog) build();
     const u = DH.store.get("user", null);
-    const league = /^#\/\d+/.test(location.hash) ? document.title.replace(/ · Front Office$/, "") : "";
+    const league = /^#\/\d+/.test(location.hash) ? document.title.replace(/ · Dynasty Edge$/, "") : "";
     dialog.innerHTML = `<form method="dialog" class="stack-tight">
       <h2 id="fb-title">Send feedback</h2>
-      <p class="small muted">Ideas, bugs, a recommendation that looked wrong: anything helps. It goes straight to the person who runs Front Office.</p>
+      <p class="small muted">Ideas, bugs, a recommendation that looked wrong: anything helps. It goes straight to the person who runs Dynasty Edge.</p>
       <label class="field"><span>Message</span><textarea name="message" rows="6" maxlength="4000" required placeholder="What's on your mind?"></textarea></label>
       <label class="field"><span>Your name or Sleeper username <span class="muted">(optional, so I know who to ask)</span></span>
         <input type="text" name="from" maxlength="120" autocomplete="nickname" value="${esc(u ? u.username : "")}"></label>

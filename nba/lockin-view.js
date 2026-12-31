@@ -202,7 +202,7 @@
     const fresh = (at) => Number.isFinite(at) && at > 0 && Date.now() - at <= STALE;
     if (!mineRoster || !myM || myM.starters?.length !== slots.length || myM.starters_points?.length !== slots.length ||
       !fresh(cache.get(mkey)?.at) || !fresh(wk.scheduleAt) || !fresh(wk.statsAt) || !wk.schedule?.length) {
-      return '<div class="nba-next" role="status"><h3>Lineup advice unavailable</h3><p>Front Office is waiting for current lineup and game data. Check your lineup in Sleeper before making any changes.</p>' +
+      return '<div class="nba-next" role="status"><h3>Lineup advice unavailable</h3><p>Dynasty Edge is waiting for current lineup and game data. Check your lineup in Sleeper before making any changes.</p>' +
         '<button type="button" class="more" data-lockin-refresh>Refresh Sleeper data</button></div>';
     }
     const store = lockStore(ctx, season, week);

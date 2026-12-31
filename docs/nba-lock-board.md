@@ -1,8 +1,8 @@
 # NBA Lock-In catch-up board
 
 The matchup score is the score posted by Sleeper, not our estimated finish or the
-sum of recorded locks. Front Office only reads Sleeper. On the Lineup grid, tap the exact finished score you already locked in Sleeper.
-Tap a recorded score again to undo only the Front Office record. Even if the player has played again, the saved game ID
+sum of recorded locks. Dynasty Edge only reads Sleeper. On the Lineup grid, tap the exact finished score you already locked in Sleeper.
+Tap a recorded score again to undo only the Dynasty Edge record. Even if the player has played again, the saved game ID
 selects the original box score for the current league, week and slot. Later posted points do not invalidate the record. Only the selected game
 can update those points. The entry records the user's confirmation; the
 public API does not verify individual locks.

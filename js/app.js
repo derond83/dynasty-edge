@@ -152,7 +152,7 @@
     if (tab && tab !== tabId) history.replaceState(null, "", `#/${entry.id}/${tabId}`);
     DH.store.set("last", entry.id);
     DH.store.league(entry.id).set("tab", tabId);
-    document.title = `${entry.name} · Front Office`;
+    document.title = `${entry.name} · Dynasty Edge`;
     drawNav(entry.id);
     const main = $("#main");
     main.innerHTML = `${noticeHtml()}<div class="loading" role="status"><span class="sport-badge" data-sport="${esc(entry.sport)}">${esc(sport.short)}</span> Loading ${esc(entry.name)}…</div>`;
@@ -255,7 +255,7 @@
 
   function leaguesPage() {
     ++current;
-    document.title = "Leagues · Front Office";
+    document.title = "Leagues · Dynasty Edge";
     drawNav("leagues");
     const u = user();
     const list = leagueList();
@@ -283,7 +283,7 @@
     } else if (u) foundHtml = '<p class="muted" role="status">Looking up your leagues…</p>';
 
     const welcome = !list.length ? `<section class="card section welcome">
-        <h2>Welcome to Front Office</h2>
+        <h2>Welcome to Dynasty Edge</h2>
         <p>Waiver, trade, lineup and rookie-draft advice for your <strong>Sleeper dynasty</strong> football and basketball leagues, using KeepTradeCut, Dynasty Daddy, Hashtag Basketball and Sleeper's projections, scored with your league's own settings.</p>
         <p class="small"><a href="#/how">How it works</a> explains where the numbers come from.</p>
         <ol class="steps"><li>Enter your Sleeper username below.</li><li>Add your dynasty leagues with one click.</li><li>Open a league. It starts on your team.</li></ol>
@@ -291,7 +291,7 @@
       </section>` : "";
 
     $("#main").innerHTML = `${noticeHtml()}<div class="stack leagues-page">
-      <header class="top"><div class="brand"><span class="eyebrow">Front Office</span><h1>Leagues</h1></div></header>
+      <header class="top"><div class="brand"><span class="eyebrow">Dynasty Edge</span><h1>Leagues</h1></div></header>
       ${welcome}
       <section class="card section">
         <div class="section-head"><h2>Your Sleeper account</h2>
@@ -377,12 +377,12 @@
   // Opening a sync link: confirm, then bring that device's settings here.
   function syncPage(k) {
     ++current;
-    document.title = "Sync · Front Office";
+    document.title = "Sync · Dynasty Edge";
     drawNav(null);
     const have = leagueList().length;
     const same = DH.sync.enabled() && DH.sync.link() && DH.sync.link().endsWith(`/sync/${k}`);
     $("#main").innerHTML = `<div class="stack leagues-page">
-      <header class="top"><div class="brand"><span class="eyebrow">Front Office</span><h1>Sync this device</h1></div></header>
+      <header class="top"><div class="brand"><span class="eyebrow">Dynasty Edge</span><h1>Sync this device</h1></div></header>
       <section class="card section">
         ${!DH.sync.validKey(k) ? `<p>That sync link isn't complete. Copy it again from the other device's Leagues page.</p><p><a href="#/leagues">Go to Leagues</a></p>`
         : same ? `<p>This browser already uses this sync link.</p><p><a href="#/">Open the app</a></p>`
@@ -490,7 +490,7 @@
       catch (err) { prompt("Copy your sync link:", DH.sync.link()); }
     }
     if (b.hasAttribute("data-sync-share")) {
-      try { await navigator.share({ title: "Front Office sync link", url: DH.sync.link() }); } catch (err) { /* cancelled */ }
+      try { await navigator.share({ title: "Dynasty Edge sync link", url: DH.sync.link() }); } catch (err) { /* cancelled */ }
     }
     if (b.hasAttribute("data-sync-on")) { DH.sync.resume(); redrawSync(); }
     if (b.hasAttribute("data-sync-stop")) { DH.sync.stop(); redrawSync(); }
@@ -506,7 +506,7 @@
     if (r.page === "sync") return syncPage(r.key);
     if (r.page === "how") {
       ++current;
-      document.title = "How it works · Front Office";
+      document.title = "How it works · Dynasty Edge";
       drawNav("how");
       $("#main").innerHTML = DH.howHtml();
       window.scrollTo(0, 0);
