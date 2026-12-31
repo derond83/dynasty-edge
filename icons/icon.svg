@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><clipPath id="hoop"><circle r="130"/></clipPath></defs>
   <rect width="512" height="512" rx="110" fill="#100c41"/>
-  <!-- A complete basketball, with the football layered in front. -->
-  <g transform="translate(185 186) rotate(-23)">
-    <circle r="130" fill="#fff5df"/>
-    <g clip-path="url(#hoop)" fill="none" stroke="#100c41" stroke-width="14" stroke-linecap="round">
-      <path d="M-130 0H130M0 -130V130"/>
-      <path d="M-99 -84C-39 -42 -39 42 -99 84M99 -84C39 -42 39 42 99 84"/>
+  <g>
+  <defs><clipPath id="ball"><circle cx="256" cy="256" r="170"/></clipPath></defs>
+  <circle cx="256" cy="256" r="198" fill="#fff5df"/>
+  <circle cx="256" cy="256" r="178" fill="#100c41"/>
+  <g clip-path="url(#ball)">
+    <circle cx="256" cy="256" r="170" fill="#fff5df"/>
+    <g transform="translate(256 256) rotate(-22)" fill="none" stroke="#100c41" stroke-width="15" stroke-linecap="round">
+      <path d="M-170 0H170M0 -170V170"/>
+      <path d="M-120.208 -120.208C-42 -64 -42 64 -120.208 120.208M120.208 -120.208C42 -64 42 64 120.208 120.208"/>
+    </g>
+    <path d="M151 406Q210 258 426 245Q416 392 270 426Q208 435 151 406Z" fill="#0756e8" stroke="#100c41" stroke-width="16" stroke-linejoin="round"/>
+    <g stroke="#fff5df" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M237 364L355 286"/>
+      <path d="M248 344L266 370M272 328L290 354M296 312L314 338M320 296L338 322M342 282L360 308"/>
     </g>
   </g>
-  <!-- Two pointed ends, a complete football silhouette, and central laces. -->
-  <g transform="translate(310 321) rotate(-34)">
-    <path d="M-151 0C-75 -100 75 -100 151 0C75 100 -75 100 -151 0Z"
-          fill="#4d79f5" stroke="#100c41" stroke-width="19" stroke-linejoin="round"/>
-    <g fill="none" stroke="#fff5df" stroke-width="13" stroke-linecap="round">
-      <path d="M-61 0H61M-45 -18V18M-15 -18V18M15 -18V18M45 -18V18"/>
-    </g>
   </g>
 </svg>
