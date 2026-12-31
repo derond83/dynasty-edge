@@ -236,7 +236,7 @@ game you can lock it in, until his next game tips off; a locked player can't mov
 and a slot left open counts its last game, even a zero. The Matchup tab handles this by default (Settings → Matchup
 scoring switches to "Every game counts" for leagues that add up all games). `js/lockin.js` does the deciding:
 
-- **A player's next game** is modelled from his last 10 games scored with the league's settings, nudged by
+- **A player's next game** blends his last 10, 30 and up to 100 completed games (50%, 33.5%, 16.5% weights), scored with the league's settings, nudged by
   Sleeper's projection for that game (opponent, home/away, minutes; half weight, within ±25%), with a chance he
   doesn't play: 95% healthy, 75% day-to-day, 60% questionable, 25% doubtful, 0 out.
 - **Today's checklist** (top of the tab) is the daily routine, in order: **Lock** (with the score and its target),
@@ -252,14 +252,15 @@ scoring switches to "Every game counts" for leagues that add up all games). `js/
   tonight's game, with his chance of reaching it. The projected total and win chance come from the same simulation.
 - **Lock or hold** is optimal stopping. Holding is worth the expected result of taking the best of his remaining
   games and otherwise his last one (which counts whatever it is). Lock when the score in hand beats that. Each call
-  shows how many of his last 10 games beat the score and the chance a remaining game does.
+  shows the estimated chance of beating the posted score at least once in his remaining games, using the same distribution as the lineup simulation.
 - **Lock strategy** (Settings, default "Win this week's matchup"): the opponent's week is simulated the same way, and a
   target is the smallest score that makes locking win the matchup at least as often as holding. Ahead, that banks
   solid games sooner; behind, it holds out for big ones. When the matchup is decided either way, or with "Most points",
   the target is where locking and holding are worth the same expected points.
 - **Targets move**: they're recalculated every time the page opens. Within a week they fall as a player's games run
   out (his last game's target is 0: it counts regardless) and shift as slots fill and the matchup swings; across the
-  season they follow form, since the last-10-games window rolls forward.
+  season they follow form while retaining a longer-term baseline as the game-history windows roll forward.
+  See [NBA history model](docs/nba-history-model.md) for the walk-forward comparison and limitations.
 - **Opportunity cost** is part of the simulation: locking closes a slot for the rest of the week. A good-not-great score
   is held when your other players are likely to need that slot, and banked when there's room.
 - **UTIL last**: UTIL takes any position, so it's kept open longest. A lock call for a player sitting in UTIL says to

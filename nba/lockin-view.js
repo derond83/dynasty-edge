@@ -15,7 +15,7 @@
   const gameDay = (g, today) => g.date === today ? "today" : dayName(g.date);
   const tip = (g, today) => `${gameDay(g, today)} ${g.home ? "vs" : "at"} ${esc(g.opp)}`;
   // Own-score odds, not the chance of winning the matchup or beating the
-  // lineup target. Do not imply certainty from a ten-game sample.
+  // lineup target. Do not imply certainty from a historical sample.
   const beatOdds = d => {
     if (!d.left) return "No games left";
     const games = `${d.left} game${d.left === 1 ? "" : "s"} left`;
@@ -163,14 +163,18 @@
       const ps = {};
       for (const id of active(roster)) {
         const games = weekOf(id);
-        const thisWeek = games.filter((g) => g.state === "done" && !g.dnp).slice().reverse().map((g) => g.pts);
-        const older = histOf(id).filter((h) => !games.some((g) => g.date === h.d)).map((h) => h.pts);
+        const thisWeek = games.filter(g => g.state === "done" && !g.dnp && Number.isFinite(g.pts))
+          .map(g => ({ d: g.date, pts: g.pts }));
+        const older = histOf(id).filter(h => h.d <= today && !games.some(g => g.date === h.d));
+        // The bundled history can include games for a player's earlier team.
+        // Merge chronologically; live completed box scores take precedence.
+        const hist = thisWeek.concat(older).sort((a,b) => b.d.localeCompare(a.d)).map(h => h.pts);
         const idx = starters.indexOf(id);
         if (idx >= 0) {
           const credited = window.LockIn.creditedGame(games, m?.starters_points?.[idx]);
           if (credited) credited.lineupEligible = true;
         }
-        ps[id] = { hist: thisWeek.concat(older), games, injury: injury(id), slot: idx >= 0 && idx < slots.length ? idx : null };
+        ps[id] = { hist, games, injury: injury(id), slot: idx >= 0 && idx < slots.length ? idx : null };
       }
       const { locks, inferred, uncertain } = window.LockIn.lockEvidence(starters.slice(0, slots.length),
         m?.starters_points || [], id => ps[id]?.games, marked);
