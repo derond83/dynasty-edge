@@ -564,6 +564,13 @@ details.fold[open] > summary { margin-bottom: 4px; }
 .nba-phase ul, .nba-hold { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; }
 .nba-phase li > span, .nba-hold li > span { display: block; color: var(--muted); }
 .nba-phase p { color: var(--muted); }
+.nba-itinerary { display:grid; gap:.65rem; min-width:0; }
+.nba-itinerary > p { color:var(--muted); font-size:.9rem; }
+.nba-checkpoint { display:grid; gap:.5rem; border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:.45rem; padding:.65rem .8rem; min-width:0; }
+.nba-checkpoint h3 { font-size:1rem; }
+.nba-checkpoint ul { margin:0; padding-inline-start:1.15rem; display:grid; gap:.45rem; }
+.nba-checkpoint li span { display:block; color:var(--muted); overflow-wrap:anywhere; }
+.nba-checkpoint p { color:var(--muted); font-size:.85rem; }
 .nba-check-first { padding: .65rem .8rem; border: 1px solid var(--line); border-inline-start-width: 4px; border-radius: .45rem; background: var(--warn-bg, var(--bg)); }
 .nba-next details p { margin-block: .5rem; }
 .nba-next summary, .nba-next button { min-height: 44px; }

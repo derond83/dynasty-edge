@@ -331,6 +331,7 @@ for (const home of window.HOME_LEAGUES) {
   });
 }
 
+test("NBA tipoff windows and sequential lineup itinerary", () => require("./nba-tipoffs.js"));
 test("dynasty trade balance guardrails", () => require("./trade-balance.js"));
 test("hypothetical trade analyzer", () => require("./trade-analyzer.js"));
 test("recommendation correctness regressions", () => require("./recommendations.js"));

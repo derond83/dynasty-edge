@@ -26,6 +26,7 @@
     return `Est. ${pct} to beat ${f1(d.x)} · ${games}`;
   };
 
+  const timeET = at => Number.isFinite(at) ? new Date(at).toLocaleTimeString("en-US", { timeZone:"America/New_York", hour:"numeric", minute:"2-digit" }) + " ET" : "";
   const STALE = 5 * 60 * 1000; // reload live data older than this when the page is shown again
 
   /**
@@ -43,7 +44,15 @@
         get(`${API}/stats/nba/${season}/${week}?season_type=regular`).catch(() => null),
         get(`${API}/projections/nba/${season}/${week}?season_type=regular`).catch(() => null),
         DH.loadScript("data/nba/games.js").catch(() => null),
-      ]).then(([schedule, stats, projRows]) => {
+      ]).then(async ([schedule, stats, projRows]) => {
+        const dates = [...new Set((schedule || []).filter(g => g.date >= etDate() && g.status !== "canceled" && g.status !== "postponed").map(g=>g.date))];
+        const tipRows = await Promise.all(dates.map(date => {
+          const u = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=" + date.replaceAll("-","");
+          // Schedule lookup is optional; never invent missing tipoff times.
+          return fetch(u, typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal:AbortSignal.timeout(5000) } : {})
+            .then(r => r.ok ? r.json() : null).then(j=>j?.events || []).catch(()=>[]);
+        }));
+        const tips = window.LockIn.matchTipoffs(schedule, tipRows.flat());
         // Per-game projections by player, in the same shape as data/nba/proj.js.
         let projections = null;
         if (projRows && projRows.length) {
@@ -58,7 +67,7 @@
         cache.set(key, { at: now, verified: Array.isArray(schedule) && schedule.length > 0 && Array.isArray(stats), schedule: schedule || have?.schedule, stats: stats || have?.stats,
           scheduleAt: Array.isArray(schedule) ? now : have?.scheduleAt,
           statsAt: Array.isArray(stats) ? now : have?.statsAt,
-          projections: projections || have?.projections });
+          projections: projections || have?.projections, tips });
         cache.delete(`${key}:pending`);
         redrawVisible(rerender);
       }).catch(() => cache.delete(`${key}:pending`));
@@ -79,6 +88,16 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && shown()) onScreen.rerender();
   });
+  // Recheck live data while Today/Lineup remains foregrounded. A missed
+  // checkpoint is recalculated from the current state, not replayed.
+  if (typeof window.setInterval === "function") window.setInterval(() => {
+    if (!shown() || document.visibilityState !== "visible") return;
+    const p = window.PROJ_NBA, state = onScreen.data?.state;
+    const season = Number(state?.season || p?.season), week = Number(state?.week || p?.week);
+    const have = cache.get(`${season}:${week}`);
+    const now = Date.now(), crossed = Object.values(have?.tips || {}).some(t=>t.at > (onScreen.tipRenderAt||now) && t.at <= now);
+    if (have && (now-have.at >= STALE || crossed)) onScreen.rerender();
+  }, 30000);
   // Keep a second open Today tab current without waiting for a fetch or leaving the page.
   if (typeof window.addEventListener === "function") window.addEventListener("storage", e => {
     if (shown() && e.key === `dh.L.${onScreen.id}.lockins`) onScreen.rerender();
@@ -98,7 +117,7 @@
    * sp: { chips(groups), groupsOf(id), fits(id, slot) }
    */
   DH.lockinHtml = function (ctx, sp) {
-    if (!ctx.el || ctx.el.isConnected) { current = ctx; onScreen = ctx; }
+    if (!ctx.el || ctx.el.isConnected) { current = ctx; onScreen = ctx; ctx.tipRenderAt=Date.now(); }
     const proj = window.PROJ_NBA;
     if (!proj) {
       DH.loadScript("data/nba/proj.js").then(() => redrawVisible(ctx.rerender), () => {});
@@ -136,10 +155,12 @@
     for (const g of wk.schedule || []) {
       if (g.status === "postponed" || g.status === "canceled") continue;
       for (const [side, other, home] of [[g.home, g.away, true], [g.away, g.home, false]]) {
-        (teamGames[side.team] = teamGames[side.team] || []).push({ date: g.date, gid: g.game_id, opp: other.team, home, status: g.status });
+        const matched = wk.tips?.[String(g.game_id)];
+        (teamGames[side.team] = teamGames[side.team] || []).push({ date: g.date, gid: g.game_id, opp: other.team, home, status: g.status,
+          tipAt:matched?.at ?? null, timingState:matched?.state ?? null });
       }
     }
-    for (const list of Object.values(teamGames)) list.sort((a, b) => a.date.localeCompare(b.date));
+    for (const list of Object.values(teamGames)) list.sort((a, b) => a.date.localeCompare(b.date) || (a.tipAt ?? 0) - (b.tipAt ?? 0));
     // Live projections when Sleeper answered (they follow the week rollover); else the twice-daily copy.
     const projGames = (id) => (wk.projections ? wk.projections[id] || [] : (Number(proj.season) === season && Number(proj.week) === week ? proj.players[id]?.gm : null) || []);
 
@@ -152,7 +173,11 @@
         const played = st && (st.gp || st.sp);
         const pg = projGames(id).find((x) => x.gid && g.gid ? String(x.gid) === String(g.gid) : x.d === g.date);
         // Finished, under way (started, or box score already coming in), or still to come.
-        const state = g.status === "complete" ? "done" : g.status === "pre_game" && !played ? "upcoming" : "live";
+        // ESPN timing can only close a start window, never certify
+        // a final score. Wait for Sleeper's complete game status.
+        const tipPassed = Number.isFinite(g.tipAt) && g.tipAt <= Date.now();
+        const state = g.status === "complete" ? "done" : g.status === "pre_game" && !played &&
+          !tipPassed && (!g.timingState || g.timingState === "pre") ? "upcoming" : "live";
         return { ...g, state, pts: state === "done" || (state === "live" && played) ? (played ? score(st) : 0) : null, dnp: state === "done" && !played, proj: pg ? score(pg.s) : null };
       });
     }
@@ -178,7 +203,7 @@
       }
       const { locks, inferred, uncertain } = window.LockIn.lockEvidence(starters.slice(0, slots.length),
         m?.starters_points || [], id => ps[id]?.games, marked);
-      const planInputs = { slots, fits: sp.fits, players: ps, locks: extra.opponent ? inferred : locks, today, cushion: sp.cushion || 0, ...extra };
+      const planInputs = { slots, fits: sp.fits, players: ps, now:Object.values(ps).some(p=>p.games.some(g=>g.state==="live")) ? Math.floor(Date.now()/60000)*60000 : null, locks: extra.opponent ? inferred : locks, today, cushion: sp.cushion || 0, ...extra };
       // Repeated rendering and the user's own lock changes don't change the
       // opponent's plan. Reuse only identical inputs including eligibility,
       // fresh game data, settings and the recorded/inferred locks.
@@ -242,7 +267,7 @@
     const starts = waitForLive ? [] : ins;
     const lineupConditional = me.uncertain.length > 0 && (starts.length > 0 || available.some(d => d.moveFrom != null));
     const nextFor = d => P.info[d.pid]?.upcoming[0];
-    const lockDeadline = d => nextFor(d) ? `Before his next tipoff (${tip(nextFor(d), today)})` : "No more games for him this week";
+    const lockDeadline = d => nextFor(d) ? `Before his next tipoff (${tip(nextFor(d), today)}${nextFor(d).tipAt ? ", " + timeET(nextFor(d).tipAt) : ""})` : "No more games for him this week";
     // The model builds the lineup assuming the locks above are made. Don’t present starts as independent commands.
     const lockItems = available.map(d => {
       const move = d.moveFrom == null ? "" : `Move from ${slotName(d.moveFrom)} to the empty ${slotName(d.lockSlot)} slot, then lock. `;
@@ -252,7 +277,7 @@
         : "The model prefers taking these points over waiting.";
       return `<li><strong>${unknownSlots.has(d.slot) || d.moveFrom != null && lineupConditional ? "If still open: " : ""}Lock ${esc(pname(d.pid))} for ${f1(d.x)}</strong>
         <span>Target ${f1(d.lockAt)} · ${beatOdds(d)}</span>
-        <span>${move}${lockDeadline(d)}. ${why}</span></li>`;
+        <span>${move}${lockDeadline(d)}.${T.timed ? "" : " " + why}</span></li>`;
     });
     const moveItems = starts.map(x => {
       const from = me.ps[x.pid].slot, cur = me.starters[x.slot];
@@ -280,13 +305,34 @@
       : "No upcoming games shown for your players this week.";
     const phase = (title, items, hint = "") => items.length ? `<section class="nba-phase"><h3>${title}</h3>${hint ? `<p>${hint}</p>` : ""}<ul>${items.join("")}</ul></section>` : "";
 
+    // A timetable is a sequence of checkpoints, not a set of simultaneous
+    // commands. Later instructions are conditional on the game being final
+    // and the previous occupant staying unlocked, not an assumed future score.
+    const timetable = T.timed ? T.itinerary.map(wave => {
+      const items = wave.starts.map(x => {
+        const player = esc(pname(x.pid)), prev = x.previous && x.previous !== x.pid ? esc(pname(x.previous)) : null;
+        const action = x.already ? `Keep ${player} in ${slotName(x.slot)}`
+          : `${x.from == null ? "Start" : "Move"} ${player} in ${slotName(x.slot)}`;
+        const prior = x.conditional && x.after ? `Only if ${esc(pname(x.after))}’s game is final and you passed on the score. Skip if locked.`
+          : prev ? `Replace ${prev} if still unlocked.` : "";
+        return `<li><strong>${action}</strong>
+          <span>${tip(x.game,today)} · Lock target ${f1(x.target)}+${injury(x.pid) ? " · " + esc(injury(x.pid)) : ""}</span>
+          ${prior ? `<span>${prior}</span>` : ""}</li>`;
+      });
+      return `<section class="nba-checkpoint"><h3><time datetime="${new Date(wave.at).toISOString()}">Before ${timeET(wave.at)}</time></h3>
+        <ul>${items.join("")}</ul></section>`;
+    }).join("") : "";
+    const unknownTimes = !T.timed && Object.values(P.info).some(p => p.todayGame);
     const plan = `<div class="nba-next">
       ${scoreStrip}
       ${ctx.teamGuessed ? '<p role="status">Choose your team before using the lineup plan.</p>' : `
       ${phase("Lock finished scores first", lockItems)}
-      ${phase(lockItems.length ? "Then set your starters" : "Set your starters before tipoff", moveItems,
+      ${T.timed && timetable ? `<section class="nba-itinerary"><h3>Today's game plan</h3>
+        <p>Times are ET. Refresh after each final for Lock/Hold. Later swaps require a finished game and an unlocked slot (about 3 hours estimated per game).</p>
+        ${timetable}</section>` : phase(lockItems.length ? "Then set your starters" : "Set your starters before tipoff", moveItems,
         lineupConditional ? "These moves assume unrecorded slots are open." : "")}
-      ${waitForLive || !lockItems.length && !moveItems.length ? `<p class="nba-no-move">${state}</p>` : ""}
+      ${unknownTimes ? '<p class="nba-no-move">Exact tipoffs are unavailable for part of today’s slate. No same-day swaps are assumed; refresh when game times are available.</p>' : ""}
+      ${(!timetable && waitForLive || !lockItems.length && !moveItems.length && !timetable) ? `<p class="nba-no-move">${state}</p>` : ""}
       ${holdItems.length ? phase("Leave these scores unlocked", holdItems.slice(0, sp.compact ? 2 : holdItems.length),
         sp.compact && holdItems.length > 2 ? "More decisions in Lineup." : "") : ""}
       `}
@@ -321,7 +367,7 @@
       const l = slot == null ? null : locks[slot], d = byPid[pid];
       const title = `${dayName(g.date)} ${g.home ? "vs" : "at"} ${esc(g.opp)}`;
       if (g.state === "upcoming" || g.state === "live" || g.dnp) {
-        const note = g.state === "live" ? "Live" : g.dnp ? "DNP" : "Upcoming";
+        const note = g.state === "live" ? "Live" : g.dnp ? "DNP" : g.tipAt ? timeET(g.tipAt) : "Upcoming";
         return `<span class="nba-score nba-score-neutral"><small>${title}</small><span>${note}</span></span>`;
       }
       if (!Number.isFinite(g.pts)) return "";
@@ -352,7 +398,8 @@
           return `<td role="cell"${gameTiles ? "" : ' class="nba-grid-gap"'}>${gameTiles || '<span aria-hidden="true">·</span>'}</td>`;
         }).join("")}<td role="cell" class="nba-grid-target"><span class="nba-grid-mobile-label">Target</span>${target}</td></tr>`;
     }).join("");
-    const following = [`${lockItems.length} to lock`, `${moveItems.length} lineup change${moveItems.length === 1 ? "" : "s"}`];
+    const countMoves = T.timed ? T.itinerary.flatMap(w=>w.starts).filter(x=>!x.already).length : moveItems.length;
+    const following = [`${lockItems.length} to lock`, `${countMoves}${T.timed ? " planned" : ""} lineup change${countMoves === 1 ? "" : "s"}`];
     return `<section class="card section nba-game-grid" aria-labelledby="nba-grid-title">
       <div class="nba-grid-head"><div><h2 id="nba-grid-title">Lock-In grid</h2><p>Tap the score you already locked in Sleeper. Tap it again to undo the record here.</p></div>
         <a class="more" href="#/${esc(ctx.id)}/today">See Today</a></div>
