@@ -45,6 +45,22 @@
     DH.store.set("leagues", DH.store.get("leagues", []).filter((l) => l.id !== id));
   }
 
+  // The list already drives the tabs and device sync. Swap adjacent visible
+  // leagues in that same list rather than maintaining a second ordering setting.
+  function reorderLeague(id, direction) {
+    if (direction !== "up" && direction !== "down") return;
+    const visible = leagueList();
+    const from = visible.findIndex(l => l.id === id);
+    const to = from + (direction === "up" ? -1 : 1);
+    if (from < 0 || to < 0 || to >= visible.length) return;
+    const list = DH.store.get("leagues", []);
+    const a = list.findIndex(l => l.id === id), b = list.findIndex(l => l.id === visible[to].id);
+    if (a < 0 || b < 0) return;
+    [list[a], list[b]] = [list[b], list[a]];
+    DH.store.set("leagues", list);
+    return { name: visible[from].name, position: to + 1, total: visible.length };
+  }
+
   /** Why a Sleeper league can't be added, or null if it can. */
   function rejection(league) {
     if (!league) return "No Sleeper league has that ID.";
@@ -249,6 +265,10 @@
         <span class="lrow-text"><span class="lname">${esc(l.name)}</span><span class="muted small">${esc(l.meta)}</span></span>
         <span class="lrow-actions">${actions}</span></li>`;
 
+    const orderControls = (l, i) => list.length < 2 ? "" : `<span class="league-order" role="group" aria-label="Reorder ${esc(l.name)}">
+      <button type="button" class="more league-order-btn" data-order-league="${esc(l.id)}" data-order-direction="up" aria-label="Move ${esc(l.name)} up"${i === 0 ? " disabled" : ""}>↑</button>
+      <button type="button" class="more league-order-btn" data-order-league="${esc(l.id)}" data-order-direction="down" aria-label="Move ${esc(l.name)} down"${i === list.length - 1 ? " disabled" : ""}>↓</button></span>`;
+
     let foundHtml = "";
     if (u && found) {
       const items = Object.entries(found).flatMap(([sport, f]) => f.leagues.map((l) => ({ ...l, sportKey: sport })));
@@ -286,9 +306,10 @@
       </section>
 
       ${list.length ? `<section class="card section">
-        <div class="section-head"><h2>Your leagues</h2><p>Leagues load live from Sleeper each time you open them. Leagues with a daily snapshot open instantly, even when Sleeper can't be reached.</p></div>
-        <ul class="lrows">${list.map((l) => row({ ...l, meta: `${DH.sports[l.sport].label} · ${l.season}${l.snapshot ? " · daily snapshot" : ""}` },
-          `<a class="more" href="#/${esc(l.id)}">Open</a><button type="button" class="more" data-remove="${esc(l.id)}" aria-label="Remove ${esc(l.name)}">Remove</button>`)).join("")}</ul>
+        <div class="section-head"><h2>Your leagues</h2><p>${list.length > 1 ? "Use the arrows to arrange your league tabs." : "Your league appears in the tab bar."}</p></div>
+        <p class="league-order-status" data-league-order-status role="status"></p>
+        <ul class="lrows">${list.map((l, i) => row({ ...l, meta: `${DH.sports[l.sport].label} · ${l.season}${l.snapshot ? " · daily snapshot" : ""}` },
+          `${orderControls(l, i)}<a class="more" href="#/${esc(l.id)}">Open</a><button type="button" class="more" data-remove="${esc(l.id)}" aria-label="Remove ${esc(l.name)}">Remove</button>`)).join("")}</ul>
       </section>` : ""}
 
       <section class="card section">
@@ -447,6 +468,17 @@
         addLeague(league);
         location.hash = `#/${league.league_id}`;
       } catch (err) { b.disabled = false; b.textContent = "Try again"; }
+    }
+    if (b.dataset.orderLeague) {
+      const moved = reorderLeague(b.dataset.orderLeague, b.dataset.orderDirection);
+      if (moved) {
+        leaguesPage();
+        const status = $("[data-league-order-status]");
+        if (status) status.textContent = `${moved.name} moved to position ${moved.position} of ${moved.total}.`;
+        const controls = [...document.querySelectorAll("[data-order-league]")].filter(c => c.dataset.orderLeague === b.dataset.orderLeague && !c.disabled);
+        (controls.find(c => c.dataset.orderDirection === b.dataset.orderDirection) || controls[0])?.focus({ preventScroll: true });
+      }
+      return;
     }
     if (b.dataset.remove) { removeLeague(b.dataset.remove); leaguesPage(); }
     if (b.hasAttribute("data-forget")) { DH.store.del("user"); found = null; leaguesPage(); }

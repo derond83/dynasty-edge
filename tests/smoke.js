@@ -186,6 +186,13 @@ for (const home of window.HOME_LEAGUES) {
   test("lock-in: an injured player's later games are worth less", () => assert.ok(solo(30, 2, { injury: "Doubtful" }).hold < solo(30, 2).hold));
   test("lock-in: chance to beat matches the recent-games count direction", () => assert.ok(solo(20, 2).pBeat > solo(40, 2).pBeat));
 
+  test("lock-in: odds are for strictly exceeding the score in any remaining game", () => {
+    const dist = [{ v: 30, p: 0.3 }, { v: 45.2, p: 0.4 }, { v: 60, p: 0.3 }];
+    assert.ok(Math.abs(LockIn.beatChance([dist, dist], 45.2) - 0.51) < 1e-10);
+    assert.equal(LockIn.beatChance([], 45.2), 0);
+    assert.ok(solo(30, 2, { injury: "Questionable" }).pBeat < solo(30, 2).pBeat);
+  });
+
   const team = LockIn.plan({
     slots: ["UTIL"], fits: () => true, today: "2026-10-22", optimize: Lineup.optimize,
     players: {
@@ -305,6 +312,10 @@ test("private decision logging and replay", () => require("./decision-log.js"));
 test("performance scorecard: ranks, eligibility and leakage guards", () => require("./performance.js"));
 test("team action cards render in both sports and handle missing data", () => {
   require("node:child_process").execFileSync(process.execPath, [path.join(__dirname, "actions.js")], { stdio: "pipe", timeout: 20000 });
+});
+
+test("league tabs follow the saved custom order", () => {
+  require("node:child_process").execFileSync(process.execPath, [path.join(__dirname, "league-order.js")], { stdio: "pipe", timeout: 5000 });
 });
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

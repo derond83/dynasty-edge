@@ -295,6 +295,10 @@ async function run() {
     rosters: [{ roster_id: rosterId, players: [lockId, startId, benchId], starters: [lockId, benchId] }],
     players: { [lockId]: { full_name: "<Lock player>", team: "AAA" }, [startId]: { full_name: "Start player", team: "BBB" }, [benchId]: { full_name: "Bench player", team: "CCC" } },
   } };
+  // The two scores this week plus eight older played games give a known
+  // distribution. Two of ten exceed 110; healthy play chance is 95%.
+  env.NBA_GAMES = { keys: ["pts"], players: { [lockId]: [120, 130, 40, 50, 60, 70, 80, 90].map(
+    (pts, i) => [`2000-01-${10 - i}`, "", 0, pts]) } };
   const planSp = { chips: () => "", groupsOf: () => [], fits: () => true };
   const drawPlan = (compact = false) => env.DH.lockinHtml({ ...planCtx, tab: compact ? "today" : "matchup" }, { ...planSp, compact });
   for (let n = 0; n < 3; n++) { drawPlan(); await new Promise(resolve => setImmediate(resolve)); }
@@ -302,6 +306,7 @@ async function run() {
   assert.doesNotMatch(scripted, /First, check Sleeper|Only lock a score if Sleeper still shows the option/);
   assert.match(scripted, /These moves assume unrecorded slots are open/);
   assert.match(scripted, /If still open: Lock &lt;Lock player&gt; for 110.0/);
+  assert.match(scripted, /Target [\d.]+ · Est\. 19% to beat 110\.0 · 1 game left/);
   assert.match(scripted, /Before his next tipoff/);
   assert.match(scripted, /Then set your starters[\s\S]*Start Start player in UTIL[\s\S]*Before tipoff/);
   assert.match(scripted, /<strong>Bench Bench player\.<\/strong>/);
@@ -309,7 +314,19 @@ async function run() {
   const scoreGrid = drawPlan();
   assert.match(scoreGrid, /data-gid="past"/);
   assert.match(scoreGrid, /Today: 1 to lock · 1 lineup change/);
+  assert.match(scoreGrid, /<strong>[\d.]+\+<\/strong><small class="nba-beat-odds">Est\. 19% to beat 110\.0 · 1 game left<\/small>/);
+  assert.equal((scoreGrid.match(/class="nba-beat-odds"/g) || []).length, 1);
   assert.match(scoreGrid, /Record Sleeper lock for &lt;Lock player&gt;/);
+  const normalHistory = env.NBA_GAMES;
+  env.NBA_GAMES = { keys: ["pts"], players: { [lockId]: normalHistory.players[lockId].map(g => [...g.slice(0, 3), 150]) } };
+  const holdPlan = drawPlan(true);
+  assert.match(holdPlan, /Hold &lt;Lock player&gt;’s 110\.0 · target [\d.]+/);
+  assert.match(holdPlan, /Est\. 76% to beat 110\.0 · 1 game left/);
+  assert.match(drawPlan(), /nba-score-hold[\s\S]*Est\. 76% to beat 110\.0/);
+  env.NBA_GAMES = { keys: ["pts"], players: {} };
+  assert.match(drawPlan(true), /Limited history · 1 game left/);
+  assert.doesNotMatch(drawPlan(), /Est\. .* to beat/);
+  env.NBA_GAMES = normalHistory;
   nbaSaved = { season: 2099, week: gameWeek, slots: { 0: { pid: lockId, pts: 56.5, gid: "earlier", date: earlier } } };
   const after = drawPlan(true);
   assert.doesNotMatch(after, /If still open: Lock|Lock finished scores first|These moves assume unrecorded slots are open/);
@@ -318,6 +335,8 @@ async function run() {
   assert.match(recordedGrid, /Today: 0 to lock · 1 lineup change/);
   assert.match(recordedGrid, /data-gid="earlier" aria-pressed="true"/);
   assert.match(recordedGrid, /56.5 locked/);
+  assert.doesNotMatch(after + recordedGrid, /Est\. 19%|to beat 110\.0/);
+  assert.doesNotMatch(full + lockEl.innerHTML, /Est\. .* to beat/);
   assert.doesNotMatch(after + recordedGrid, /Recorded points differ|Front Office is using your recorded games/);
   // Exercise the actual delegated click handler, including a delayed render
   // from a previous screen. The grid must record/removal immediately, and a
