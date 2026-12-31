@@ -212,8 +212,9 @@ code { background: var(--sunk); border: 1px solid var(--line); border-radius: 4p
 .skip:focus { left: 8px; }
 .appbar { position: sticky; top: 0; z-index: 5; background: var(--ink); color: var(--bg); box-shadow: 0 1px 0 rgba(0, 0, 0, .2); }
 .appbar-row { max-width: 1180px; margin: 0 auto; padding: 10px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.appbar:has(.league-tabs[hidden]) .appbar-row { padding-bottom: 10px; }
 .wordmark { font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; letter-spacing: .06em; text-transform: uppercase; color: var(--bg); text-decoration: none; }
-.manage { color: var(--bg); opacity: .8; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 6px 10px; border-radius: var(--r); }
+.manage { display: inline-flex; align-items: center; min-height: 44px; color: var(--bg); opacity: .8; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 6px 10px; border-radius: var(--r); }
 .manage:hover, .manage[aria-current] { opacity: 1; background: rgba(255, 255, 255, .12); }
 .league-tabs { max-width: 1180px; margin: 0 auto; padding: 8px 16px 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .ltab { display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; min-height: 44px; border-radius: var(--r) var(--r) 0 0; color: var(--bg); text-decoration: none; opacity: .75; white-space: nowrap; flex: 0 0 auto; max-width: 280px; }
@@ -222,7 +223,7 @@ code { background: var(--sunk); border: 1px solid var(--line); border-radius: 4p
 .ltab-text { display: grid; line-height: 1.15; min-width: 0; }
 .ltab .lname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .ltab .lteam { font-size: .75rem; opacity: .8; overflow: hidden; text-overflow: ellipsis; }
-.ltab.add { font-weight: 600; font-size: .9rem; }
+
 .sport-badge { display: inline-grid; place-items: center; min-width: 34px; height: 20px; padding: 0 5px; border-radius: 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; color: #fff; background: var(--nfl); flex: 0 0 auto; }
 .sport-badge[data-sport="nba"] { background: var(--nba); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sport-badge { color: #0e141a; } }

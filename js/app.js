@@ -105,7 +105,11 @@
         <span class="sport-badge" data-sport="${esc(l.sport)}">${esc(DH.sports[l.sport].short)}</span>
         <span class="ltab-text"><span class="lname">${esc(l.name)}</span>${team ? `<span class="lteam">${esc(team)}</span>` : ""}</span></a>`;
     }).join("");
-    $("#league-tabs").innerHTML = tabs + `<a class="ltab add" href="#/leagues"${activeId === "leagues" ? ' aria-current="page"' : ""}><span aria-hidden="true">＋</span> Add league</a>`;
+    // The header's Leagues link is the only global management entry.
+    // This row is just the leagues you can switch between.
+    const leagueTabs = $("#league-tabs");
+    leagueTabs.innerHTML = tabs;
+    leagueTabs.hidden = list.length === 0;
     for (const [id, page] of [["#manage-link", "leagues"], ["#how-link", "how"]]) {
       if (activeId === page) $(id).setAttribute("aria-current", "page"); else $(id).removeAttribute("aria-current");
     }
