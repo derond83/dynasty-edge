@@ -1,6 +1,6 @@
-# Front Office
+# Dynasty Edge
 
-Front Office gives waiver, trade, lineup and rookie-draft advice for Sleeper **dynasty** leagues, football and basketball, in one app:
+Dynasty Edge gives waiver, trade, lineup and rookie-draft advice for Sleeper **dynasty** leagues, football and basketball, in one app:
 `https://derond83.github.io/front-office/`
 
 - **Football** offense is valued by [KeepTradeCut](https://keeptradecut.com/dynasty-rankings) or

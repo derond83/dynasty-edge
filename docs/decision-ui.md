@@ -1,4 +1,4 @@
-# Front Office: a decision-first interface
+# Dynasty Edge: a decision-first interface
 
 ## Product decision
 
