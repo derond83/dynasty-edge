@@ -213,7 +213,7 @@ code { background: var(--sunk); border: 1px solid var(--line); border-radius: 4p
 .appbar { position: sticky; top: 0; z-index: 5; background: var(--ink); color: var(--bg); box-shadow: 0 1px 0 rgba(0, 0, 0, .2); }
 .appbar-row { max-width: 1180px; margin: 0 auto; padding: 10px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .appbar:has(.league-tabs[hidden]) .appbar-row { padding-bottom: 10px; }
-.wordmark { font-family: var(--font-display); font-weight: 700; font-size: 1.3rem; letter-spacing: .035em; text-transform: uppercase; color: var(--bg); text-decoration: none; white-space: nowrap; }
+.wordmark { font-family: var(--font-body); font-weight: 700; font-size: 1.08rem; letter-spacing: .025em; text-transform: uppercase; color: var(--bg); text-decoration: none; white-space: nowrap; }
 .manage { display: inline-flex; align-items: center; min-height: 44px; color: var(--bg); opacity: .8; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 6px 10px; border-radius: var(--r); }
 .manage:hover, .manage[aria-current] { opacity: 1; background: rgba(255, 255, 255, .12); }
 .league-tabs { max-width: 1180px; margin: 0 auto; padding: 8px 16px 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
