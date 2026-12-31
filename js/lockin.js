@@ -8,8 +8,8 @@
 // Sleeper's game projection (opponent, home/away, minutes), with a chance
 // he doesn't play at all (injury, rest).
 //
-// Lock targets come from simulating the rest of the week a few hundred times, night by night on the real
-// schedule: only open slots can take a game, one player per slot per night, players go in their
+// Lock targets come from simulating the rest of the week a few hundred times, in chronological tipoff waves on the real
+// schedule: only open slots can take a game, with overlapping games kept separate, players go in their
 // positions before UTIL, each player locks when a game beats what he can expect from his own remaining
 // games, and an unlocked slot ends with its player's final game. A player's target is the score where
 // "lock it now" and "hold" come out even over those simulated weeks, so it reflects his own games left
@@ -76,6 +76,60 @@
     return d[d.length - 1].v;
   }
 
+  // Scheduled tipoffs come from an independently matched home/away scoreboard.
+  // Reserve three hours for a game; that is a planning buffer, never evidence
+  // that a live game is over. If even one time on a date is missing, treat
+  // that date as a single simultaneous slate rather than guessing a swap.
+  const GAME_MS = 3 * 60 * 60 * 1000;
+  const finiteTime = g => Number.isFinite(g?.tipAt) && g.tipAt > 0;
+  const teamCode = t => ({ GS:"GSW", SA:"SAS", NY:"NYK", NO:"NOP", UTAH:"UTA", WSH:"WAS", PHO:"PHX", BRK:"BKN" }[t] || t);
+  // ESPN supplies scheduled UTC tipoffs; Sleeper supplies game identities and
+  // points. Join only a unique matching home/away matchup on its Eastern date.
+  function matchTipoffs(schedule, events) {
+    const out = {};
+    for (const g of schedule || []) {
+      const matches = (events || []).filter(e => {
+        const at = Date.parse(e.date), state = e.status?.type?.state;
+        if (!Number.isFinite(at) || !["pre","in","post"].includes(state) || /POSTPONED|CANCEL|SUSPEND|DELAY/i.test(e.status?.type?.name || "")) return false;
+        const date = new Date(at).toLocaleDateString("en-CA", { timeZone:"America/New_York" });
+        if (date !== g.date) return false;
+        const c = e.competitions?.[0]?.competitors || [];
+        const home = c.find(x => x.homeAway === "home")?.team?.abbreviation;
+        const away = c.find(x => x.homeAway === "away")?.team?.abbreviation;
+        return !!(home && away && g.home?.team && g.away?.team) &&
+          teamCode(home) === teamCode(g.home.team) && teamCode(away) === teamCode(g.away.team);
+      });
+      if (matches.length === 1 && g.game_id != null) {
+        const e=matches[0]; out[String(g.game_id)]={ at:Date.parse(e.date), state:e.status.type.state };
+      }
+    }
+    return out;
+  }
+
+  function scheduleWaves(info) {
+    const dates = new Map();
+    for (const p of Object.values(info)) for (const g of p.upcoming) {
+      if (!dates.has(g.date)) dates.set(g.date, []);
+      dates.get(g.date).push(g);
+    }
+    const waves = [], byGame = new Map();
+    for (const [date, games] of [...dates].sort((a,b) => a[0].localeCompare(b[0]))) {
+      const timed = games.every(finiteTime);
+      const groups = new Map();
+      for (const g of games) {
+        const at = timed ? g.tipAt : Date.parse(date + "T20:00:00Z");
+        if (!groups.has(at)) groups.set(at, []);
+        groups.get(at).push(g);
+      }
+      for (const [at, group] of [...groups].sort((a,b) => a[0] - b[0])) {
+        const index = waves.length;
+        waves.push({ date, at, timed, end: at + GAME_MS });
+        for (const g of group) byGame.set(g, index);
+      }
+    }
+    return { waves, byGame };
+  }
+
   /**
    * o: {
    *   slots: ["G", …],                    starting slots in order
@@ -133,10 +187,31 @@
     const occupant = {};
     for (const id of pool) if (info[id].slot != null) occupant[info[id].slot] = id;
 
-    // Nights left this week, in order.
-    const days = [...new Set(pool.flatMap((id) => info[id].upcoming.map((g) => g.date)))].sort();
+    // Games are processed at distinct verified tipoffs; unknown times retain
+    // the original conservative one-slate-per-date behavior.
+    const { waves, byGame } = scheduleWaves(info);
+    const days = waves.map(w => w.date);
     const benchWithGames = ids.filter(id => info[id].slot == null && info[id].play > 0 && info[id].upcoming.length);
-    const gameOn = ids.map((id) => days.map((d) => info[id].upcoming.findIndex((g) => g.date === d)));
+    const gameOn = ids.map((id) => waves.map((_, d) => info[id].upcoming.findIndex(g => byGame.get(g) === d)));
+    const overlapping = waves.map((w,d) => {
+      const out = [d];
+      if (w.timed) for (let j = d+1; j < waves.length && waves[j].at < w.end && waves[j].date === w.date; j++) out.push(j);
+      return out;
+    });
+    // Schedule and player priorities do not vary between simulated outcomes;
+    // precompute them once rather than sorting the entire roster every wave.
+    const waveWhen = overlapping.map(ds => ids.map((_,p) => ds.find(j=>gameOn[p][j]>=0) ?? -1));
+    const waveOrder = waveWhen.map(when => ids.map((id,p)=>p).filter(p=>when[p]>=0 && info[ids[p]].play>0)
+      .sort((a,b)=>info[ids[b]].means[gameOn[b][when[b]]] - info[ids[a]].means[gameOn[a][when[a]]] || when[a]-when[b]));
+    // Current live starters are pinned. In simulations only, estimate when
+    // they may become available; the itinerary always requires an actual final.
+    const liveUntil = new Array(S).fill(0);
+    for (const id of ids) {
+      const p = info[id], g = p.games.find(g => g.state === "live");
+      if (g && p.slot != null) liveUntil[p.slot] = finiteTime(g)
+        ? Math.max(g.tipAt + GAME_MS, (o.now || 0) + 5*60*1000)
+        : Date.parse(g.date + "T12:00:00Z") + 24*60*60*1000;
+    }
 
     // Pre-drawn outcomes, shared by every variant (paired comparisons, little noise).
     const R = cfg.runs, rand = rng(cfg.seed);
@@ -223,6 +298,8 @@
       const tIx = v.tonight ? ix[v.tonight.pid] : -1;
       const tDay = v.tonight?.day ?? 0;
       const seenGame = [];
+      const orders = waveOrder.map((list,d) => tIx >= 0 && waveWhen[d][tIx] === tDay && list.includes(tIx)
+        ? [tIx, ...list.filter(p => p !== tIx)] : list);
       for (let r = 0; r < R; r++) {
         const open = open0.slice(), gone = removed0.slice();
         const cand = ids.map((id, p) => (info[id].candidate && !gone[p] && id !== v.drop ? info[id].candidate.pts : null));
@@ -235,14 +312,25 @@
           if (!gone[p] && score != null && slot != null && open[slot]) last[slot] = [p, score];
         }
         let total = 0;
+        const busy = liveUntil.slice(), pending = new Array(S).fill(null);
+        const settle = at => {
+          for (let i = 0; i < S; i++) {
+            if (!pending[i] || busy[i] > at) continue;
+            const [p, score, mode] = pending[i]; pending[i] = null;
+            if (mode === "lock") { open[i] = false; gone[p] = true; last[i] = null; cand[p] = null; }
+            else { last[i] = [p, score]; cand[p] = mode === "hold" ? null : score; }
+          }
+        };
         const lockInto = (p) => {
-          const i = last.findIndex((row, j) => open[j] && row?.[0] === p && fitsIx[p][j]);
+          const i = last.findIndex((row, j) => open[j] && !pending[j] && row?.[0] === p && fitsIx[p][j]);
           if (i < 0) return -1;
           open[i] = false; gone[p] = true; last[i] = null;
           return i;
         };
         for (let d = 0; d < days.length; d++) {
-          // Morning: lock anything that beats what his own remaining games are worth (or his last game).
+          const at = waves[d].at;
+          settle(at);
+          // Before each wave: lock anything that beats what his own remaining games are worth (or his last game).
           const order = [];
           for (let p = 0; p < P; p++) if (!gone[p] && cand[p] != null) order.push(p);
           order.sort((a, b) => cand[b] - cand[a]);
@@ -257,49 +345,50 @@
               const i = lockInto(p); if (i >= 0) total += cand[p];
             }
           }
-          // Evening: seat tonight's players in open slots, best first, positions before UTIL.
-          const playing = [];
-          for (let p = 0; p < P; p++) if (!gone[p] && info[ids[p]].play > 0 && gameOn[p][d] >= 0) playing.push(p);
-          playing.sort((a, b) => (b === tIx && d === tDay) - (a === tIx && d === tDay) || info[ids[b]].means[gameOn[b][d]] - info[ids[a]].means[gameOn[a][d]]);
-          // Visit players in descending value and use augmenting paths to place each
-          // into an eligible slot, without dropping a higher-valued player already seated.
-          // Flex players can move to another eligible position to make room for specialists.
+          // Consider upcoming overlapping games together. Reserve an eligible
+          // slot for a better later player if starting someone now would
+          // still occupy it at that tip. Only games in this wave actually start.
+          const when = waveWhen[d], playing = orders[d];
           const assigned = new Array(S).fill(-1);
           const place = (p, seen) => {
             for (const i of narrowFirst) {
-              if (!open[i] || !fitsIx[p][i] || seen[i]) continue;
+              if (!open[i] || busy[i] > at || !fitsIx[p][i] || seen[i]) continue;
               seen[i] = true;
               if (assigned[i] === -1 || place(assigned[i], seen)) { assigned[i] = p; return true; }
             }
             return false;
           };
           for (const p of playing) {
-            k[p] = gameOn[p][d] + 1;
-            // A future game passes whether or not that player found a slot.
-            if (!place(p, new Array(S).fill(false))) cand[p] = null;
+            if (gone[p]) continue;
+            if (!place(p, new Array(S).fill(false)) && gameOn[p][d] >= 0) cand[p] = null;
           }
+          // Reservations are not actual moves. A previously completed score
+          // must not be forfeited merely because a later player is reserved.
+          for (let i = 0; i < S; i++) if (assigned[i] >= 0 && when[assigned[i]] !== d) assigned[i] = -1;
           for (let p = 0; p < P; p++) if (gameOn[p][d] >= 0) k[p] = gameOn[p][d] + 1;
           const seated = new Set(assigned.filter(p => p >= 0));
           const prior = last;
           last = prior.map((row, i) => {
             if (!row || !open[i]) return null;
             // A scored player who was displaced cannot be “locked” from the bench later.
-            if (assigned[i] !== -1 || seated.has(row[0])) { cand[row[0]] = null; return null; }
+            if (assigned[i] !== -1 || seated.has(row[0]) || gameOn[row[0]][d] >= 0) { cand[row[0]] = null; return null; }
             return row;
           });
           for (let i = 0; i < S; i++) {
             const p = assigned[i];
             if (p === -1) continue;
             const x = draws[r][p][gameOn[p][d]];
-            last[i] = [p, x]; cand[p] = x;
-            if (d === tDay && p === tIx) {
-              seenGame.push(r);
-              if (v.tonight.mode === "lock") { open[i] = false; gone[p] = true; last[i] = null; }
-              cand[p] = null;
-            }
+            // Don't reveal a game score until its estimated finish. It cannot
+            // be evaluated or replaced while its slot is occupied.
+            const mode = d === tDay && p === tIx ? v.tonight.mode : null;
+            if (mode) seenGame.push(r);
+            busy[i] = waves[d].end;
+            pending[i] = [p, x, mode];
+            last[i] = null; cand[p] = null;
           }
 
         }
+        settle(Infinity);
         // End of the week: each open slot counts its player's final game.
         for (let s = 0; s < S; s++) if (open[s] && last[s]) total += last[s][1];
         totals[r] = total; sum += total; sum2 += total * total;
@@ -447,7 +536,7 @@
     for (const id of pool) {
       const p = info[id], g = p.upcoming[0];
       if (!g || p.play <= 0 || lockingIds.has(id) || !openToday.some(i => fitsIx[ix[id]][i])) continue;
-      const day = days.indexOf(g.date);
+      const day = byGame.get(g);
       if (g.date !== o.today && !o.rosterTargets) continue;
       const d = p.dists[0], base = lockedPts + forcedPtsNow;
       const holdGame = simulate({ forced, tonight: { pid: id, day, mode: "hold" } });
@@ -466,13 +555,65 @@
       nextTargets[id] = t;
       if (g.date === o.today) tonight[id] = t;
     }
-    // Who gets tonight's open slots: the most to gain, seated in their positions before UTIL, else left in place.
-    const chosen = pickSeats(openToday, Object.keys(tonight), (id) => tonight[id].option + 1e-3);
-    const lineup = seat(openToday, chosen, (id, i) => (info[id].slot === i ? 0.3 : 0) - flex[i] / Math.max(1, ...flex)) || {};
-    const startNow = Object.entries(lineup).map(([i, id]) => ({ slot: Number(i), pid: id, option: tonight[id].option, already: info[id].slot === Number(i) }));
-    const placed = new Set(Object.values(lineup));
-    const benchPlaying = Object.keys(tonight).filter((id) => !placed.has(id)).sort((a, b) => tonight[b].option - tonight[a].option);
-    const idleInSlot = openToday.filter((i) => !lineup[i]);
+    // Build an explicit conditional itinerary from the same intervals, slot
+    // eligibility and model targets. Future waves assume earlier scores were
+    // not locked; after every real final the app recomputes, rather than
+    // instructing the user to bench someone whose game still has to finish.
+    const todayWaves = waves.map((w,d) => ({ ...w, d })).filter(w => w.date === o.today);
+    const timed = !!todayWaves.length && todayWaves.every(w => w.timed);
+    const itinerary = [];
+    const projectedSlots = { ...occupant };
+    for (const [slot,id] of Object.entries(forced)) {
+      for (const key of Object.keys(projectedSlots)) if (projectedSlots[key] === id) delete projectedSlots[key];
+      projectedSlots[slot] = id;
+    }
+    const busy = liveUntil.slice();
+    const pendingSlot = {};
+    for (const i of openToday) if (busy[i]) pendingSlot[i] = { pid: occupant[i], live: true };
+    const reservedIds = new Set();
+    for (const w of todayWaves) {
+      const available = openToday.filter(i => busy[i] <= w.at);
+      const competing = Object.keys(tonight).filter(id => !reservedIds.has(id) &&
+        overlapping[w.d].includes(byGame.get(tonight[id].game)));
+      // Match every overlapping contender first. Prefer the same seat and
+      // narrower positions, so overlapping players cannot claim one slot.
+      const chosen = pickSeats(available, competing, id => timed
+        // Same overlapping-slate priority as the simulation. Keep the
+        // established option-based choice on dates without tipoff times.
+        ? info[id].means[0] + (1e-6 / (1 + byGame.get(tonight[id].game))) : tonight[id].option + 1e-3);
+      const seats = seat(available, chosen, (id,i) => (projectedSlots[i] === id ? 0.3 : 0) - flex[i]/Math.max(1,...flex)) || {};
+      const starts = [];
+      const before = { ...projectedSlots }, beforePending = { ...pendingSlot };
+      for (const [s,id] of Object.entries(seats)) {
+        const i = Number(s), t = tonight[id];
+        if (byGame.get(t.game) !== w.d) continue;
+        const from = Object.keys(before).find(k => before[k] === id);
+        const previous = before[i] || null;
+        const depends = beforePending[i];
+        const needsMove = previous !== id;
+        // Previous player must be finished and not locked, and that
+        // condition is rechecked against fresh scores before giving up points.
+        starts.push({ slot:i, pid:id, already:!needsMove, previous,
+          conditional:!!depends, after:depends?.pid || null, target:t.lockAt,
+          game:t.game, from:from == null ? null : Number(from) });
+      }
+      for (const x of starts) if (x.from != null && x.from !== x.slot) {
+        delete projectedSlots[x.from]; delete pendingSlot[x.from];
+      }
+      for (const x of starts) {
+        projectedSlots[x.slot]=x.pid; busy[x.slot]=w.end; pendingSlot[x.slot]={pid:x.pid, live:false};
+        reservedIds.add(x.pid);
+      }
+      if (starts.length) itinerary.push({ at:w.at, timed:w.timed, starts, end:w.end });
+    }
+    // Compatibility for the existing one-slate view and grid: only the first
+    // actual wave is a current lineup, never a later conditional swap.
+    const first = itinerary[0]?.starts || [];
+    const lineup = Object.fromEntries(first.map(x => [x.slot,x.pid]));
+    const startNow = first.map(x => ({ slot:x.slot, pid:x.pid, option:tonight[x.pid].option, already:x.already }));
+    const placed = new Set(itinerary.flatMap(w => w.starts.map(x => x.pid)));
+    const benchPlaying = Object.keys(tonight).filter(id => !placed.has(id)).sort((a,b) => tonight[b].option-tonight[a].option);
+    const idleInSlot = openToday.filter(i => !lineup[i]);
     const targets = {};
     for (const id of Object.values(lineup)) {
       const t = tonight[id];
@@ -490,7 +631,7 @@
     }
     return {
       info, openIdx, decisions, lockedPts, nextTargets,
-      today: { lineup, startNow, benchPlaying, idleInSlot, openToday, lockingNow: forced, targets, tonight },
+      today: { lineup, startNow, benchPlaying, idleInSlot, openToday, lockingNow: forced, targets, tonight, itinerary, timed },
       goal,
       projected: { locked: lockedPts, open: forcedPts + restOfWeek.mean, total: lockedPts + forcedPts + restOfWeek.mean, sd: restOfWeek.sd,
         totals: Array.from(restOfWeek.totals, (t) => t + lockedPts + forcedPts),
@@ -587,7 +728,7 @@
     return { locks, inferred, uncertain };
   }
 
-  const api = { plan, detectLocks, lockEvidence, creditedGame, gameDist, holdValue, beatChance, expected, PLAYS, DEFAULTS };
+  const api = { plan, detectLocks, lockEvidence, creditedGame, gameDist, holdValue, beatChance, expected, scheduleWaves, matchTipoffs, GAME_MS, PLAYS, DEFAULTS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LockIn = api;
 })(typeof window !== "undefined" ? window : globalThis);

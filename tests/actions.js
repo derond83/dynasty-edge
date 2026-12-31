@@ -377,6 +377,38 @@ async function run() {
   assert.match(lockStatus.textContent, /Could not save/);
   assert.equal(attrs["aria-pressed"], "false");
   visible.isConnected = false;
+  // Today's chronological itinerary with two non-overlapping tipoffs for
+  // the same slot, joined by exact Eastern date and team pair.
+  const earlyId="501", lateId="502";
+  const beforeFirst=Date.parse(today+"T09:00:00-05:00");
+  env.Date=class extends Date { static now(){return beforeFirst;} };
+  const earlyISO=new Date(Date.parse(today+"T13:00:00-05:00")).toISOString();
+  const lateISO=new Date(Date.parse(today+"T19:00:00-05:00")).toISOString();
+  const timeSchedule=[
+    {game_id:"early",week:gameWeek,date:today,status:"pre_game",home:{team:"CHA"},away:{team:"SAS"}},
+    {game_id:"late",week:gameWeek,date:today,status:"pre_game",home:{team:"PHX"},away:{team:"NYK"}}
+  ];
+  const evt=(home,away,date)=>({date,status:{type:{state:"pre",name:"STATUS_SCHEDULED"}},competitions:[{competitors:[
+    {homeAway:"home",team:{abbreviation:home}},{homeAway:"away",team:{abbreviation:away}}]}]});
+  env.fetch=async url=>({ok:true,json:async()=>url.includes("/schedule/")?timeSchedule:
+    url.includes("scoreboard")?{events:[evt("CHA","SA",earlyISO),evt("PHX","NY",lateISO)]}:[]});
+  env.DH.sleeper={get:async()=>[{roster_id:rosterId,starters:[earlyId],starters_points:[0],points:0}]};
+  env.NBA_GAMES={keys:["pts"],players:{[earlyId]:[20,55,25,50,26,49,22,52,20,45].map((pts,i)=>[`2000-01-${10-i}`,"",0,pts]),
+    [lateId]:[36,45,38,42,40,40,44,36,41,43].map((pts,i)=>[`2000-01-${10-i}`,"",0,pts])}};
+  const timedCtx={...planCtx,id:"timed",data:{...planCtx.data,state:{...planCtx.data.state,season:"2098"},
+    league:{roster_positions:["G"],scoring_settings:{pts:1}},rosters:[{roster_id:rosterId,players:[earlyId,lateId],starters:[earlyId]}],
+    players:{[earlyId]:{full_name:"Early Guard",team:"CHA"},[lateId]:{full_name:"Late Guard",team:"PHX"}}},
+    store:{get:(k,d)=>d,set(){}}};
+  const timedDraw=()=>env.DH.lockinHtml(timedCtx,{...planSp,compact:true});
+  for(let i=0;i<4;i++){timedDraw();await new Promise(resolve=>setImmediate(resolve));}
+  const timedHtml=timedDraw();
+  assert.match(timedHtml,/Today's game plan/);
+  assert.match(timedHtml,/Before .*?PM ET<\/time>[\s\S]*Keep Early Guard/);
+  assert.match(timedHtml,/Before .*?PM ET<\/time>[\s\S]*Start Late Guard[\s\S]*Only if Early Guard’s game is final/);
+  assert.match(timedHtml,/Skip if locked/);
+  assert.equal((timedHtml.match(/class="nba-checkpoint"/g)||[]).length,2);
+  // Restore date/cache context before the existing offline regression.
+  env.Date=class extends Date {static now(){return tick;}};
   const later = Date.now() + 6 * 60_000;
   env.Date = class extends Date { static now() { return later; } };
   env.fetch = async () => { throw new Error("Offline during refresh"); };
