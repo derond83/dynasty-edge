@@ -53,6 +53,19 @@
             .then(r => r.ok ? r.json() : null).then(j=>j?.events || []).catch(()=>[]);
         }));
         const tips = window.LockIn.matchTipoffs(schedule, tipRows.flat());
+        // The most recent positively matched time is a start cutoff, even
+        // through multiple ESPN-only failures. Keep it separate from fresh
+        // timings: stale times must never schedule a precise future swap or
+        // certify game completion. A positively matched later reschedule
+        // can reopen an expired window if the scoreboard says pre-game.
+        const now = Date.now();
+        const knownTips = { ...have?.tips, ...have?.knownTips };
+        for (const [gid, tip] of Object.entries(tips)) {
+          const old = knownTips[gid];
+          const closed = old && (old.at <= now || old.state !== "pre");
+          const corrected = tip.state === "pre" && tip.at > now && tip.at > old?.at;
+          if (!closed || corrected || tip.state !== "pre" || tip.at <= now) knownTips[gid] = tip;
+        }
         // Per-game projections by player, in the same shape as data/nba/proj.js.
         let projections = null;
         if (projRows && projRows.length) {
@@ -63,11 +76,10 @@
             (projections[r.player_id] = projections[r.player_id] || []).push({ d: r.date, opp: r.opponent, gid: r.game_id, s: st });
           }
         }
-        const now = Date.now();
         cache.set(key, { at: now, verified: Array.isArray(schedule) && schedule.length > 0 && Array.isArray(stats), schedule: schedule || have?.schedule, stats: stats || have?.stats,
           scheduleAt: Array.isArray(schedule) ? now : have?.scheduleAt,
           statsAt: Array.isArray(stats) ? now : have?.statsAt,
-          projections: projections || have?.projections, tips });
+          projections: projections || have?.projections, tips, knownTips });
         cache.delete(`${key}:pending`);
         redrawVisible(rerender);
       }).catch(() => cache.delete(`${key}:pending`));
@@ -95,7 +107,7 @@
     const p = window.PROJ_NBA, state = onScreen.data?.state;
     const season = Number(state?.season || p?.season), week = Number(state?.week || p?.week);
     const have = cache.get(`${season}:${week}`);
-    const now = Date.now(), crossed = Object.values(have?.tips || {}).some(t=>t.at > (onScreen.tipRenderAt||now) && t.at <= now);
+    const now = Date.now(), crossed = Object.values(have?.knownTips || have?.tips || {}).some(t=>t.at > (onScreen.tipRenderAt||now) && t.at <= now);
     if (have && (now-have.at >= STALE || crossed)) onScreen.rerender();
   }, 30000);
   // Keep a second open Today tab current without waiting for a fetch or leaving the page.
@@ -155,9 +167,10 @@
     for (const g of wk.schedule || []) {
       if (g.status === "postponed" || g.status === "canceled") continue;
       for (const [side, other, home] of [[g.home, g.away, true], [g.away, g.home, false]]) {
-        const matched = wk.tips?.[String(g.game_id)];
+        const matched = wk.tips?.[String(g.game_id)], known = wk.knownTips?.[String(g.game_id)];
         (teamGames[side.team] = teamGames[side.team] || []).push({ date: g.date, gid: g.game_id, opp: other.team, home, status: g.status,
-          tipAt:matched?.at ?? null, timingState:matched?.state ?? null });
+          tipAt:matched?.at ?? null, timingState:matched?.state ?? null,
+          cutoffAt:known?.at ?? null, cutoffState:known?.state ?? null });
       }
     }
     for (const list of Object.values(teamGames)) list.sort((a, b) => a.date.localeCompare(b.date) || (a.tipAt ?? 0) - (b.tipAt ?? 0));
@@ -175,10 +188,13 @@
         // Finished, under way (started, or box score already coming in), or still to come.
         // ESPN timing can only close a start window, never certify
         // a final score. Wait for Sleeper's complete game status.
-        const tipPassed = Number.isFinite(g.tipAt) && g.tipAt <= Date.now();
+        const now = Date.now();
+        const tipPassed = (Number.isFinite(g.tipAt) && g.tipAt <= now) ||
+          (Number.isFinite(g.cutoffAt) && g.cutoffAt <= now) ||
+          (g.cutoffState && g.cutoffState !== "pre") || g.date < today;
         const state = g.status === "complete" ? "done" : g.status === "pre_game" && !played &&
           !tipPassed && (!g.timingState || g.timingState === "pre") ? "upcoming" : "live";
-        return { ...g, state, pts: state === "done" || (state === "live" && played) ? (played ? score(st) : 0) : null, dnp: state === "done" && !played, proj: pg ? score(pg.s) : null };
+        return { ...g, state, awaitingUpdate: state === "live" && g.status === "pre_game" && !played && g.timingState !== "in", pts: state === "done" || (state === "live" && played) ? (played ? score(st) : 0) : null, dnp: state === "done" && !played, proj: pg ? score(pg.s) : null };
       });
     }
     const active = (r) => { const out = new Set([...(r.reserve || []), ...(r.taxi || [])].map(String)); return (r.players || []).map(String).filter((id) => !out.has(id)); };
@@ -331,7 +347,7 @@
         <p>Times are ET. Refresh after each final for Lock/Hold. Later swaps require a finished game and an unlocked slot (about 3 hours estimated per game).</p>
         ${timetable}</section>` : phase(lockItems.length ? "Then set your starters" : "Set your starters before tipoff", moveItems,
         lineupConditional ? "These moves assume unrecorded slots are open." : "")}
-      ${unknownTimes ? '<p class="nba-no-move">Exact tipoffs are unavailable for part of today’s slate. No same-day swaps are assumed; refresh when game times are available.</p>' : ""}
+      ${unknownTimes ? '<p class="nba-no-move">Exact tipoffs are unavailable for part of today’s slate. Confirm each game is still pregame in Sleeper; no same-day swaps are assumed.</p>' : ""}
       ${(!timetable && waitForLive || !lockItems.length && !moveItems.length && !timetable) ? `<p class="nba-no-move">${state}</p>` : ""}
       ${holdItems.length ? phase("Leave these scores unlocked", holdItems.slice(0, sp.compact ? 2 : holdItems.length),
         sp.compact && holdItems.length > 2 ? "More decisions in Lineup." : "") : ""}
@@ -367,7 +383,7 @@
       const l = slot == null ? null : locks[slot], d = byPid[pid];
       const title = `${dayName(g.date)} ${g.home ? "vs" : "at"} ${esc(g.opp)}`;
       if (g.state === "upcoming" || g.state === "live" || g.dnp) {
-        const note = g.state === "live" ? "Live" : g.dnp ? "DNP" : g.tipAt ? timeET(g.tipAt) : "Upcoming";
+        const note = g.state === "live" ? (g.awaitingUpdate ? "Awaiting update" : "Live") : g.dnp ? "DNP" : g.tipAt ? timeET(g.tipAt) : "Upcoming";
         return `<span class="nba-score nba-score-neutral"><small>${title}</small><span>${note}</span></span>`;
       }
       if (!Number.isFinite(g.pts)) return "";

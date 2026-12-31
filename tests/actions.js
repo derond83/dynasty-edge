@@ -407,6 +407,44 @@ async function run() {
   assert.match(timedHtml,/Before .*?PM ET<\/time>[\s\S]*Start Late Guard[\s\S]*Only if Early Guard’s game is final/);
   assert.match(timedHtml,/Skip if locked/);
   assert.equal((timedHtml.match(/class="nba-checkpoint"/g)||[]).length,2);
+  // A scoreboard-only outage is distinct from a full data outage.
+  // Keep the prior cutoff even if the first failed refresh is BEFORE tip.
+  let outageNow=beforeFirst, failTips=false, omitEarly=false, correctedEarly=earlyISO;
+  env.Date=class extends Date {static now(){return outageNow;}};
+  env.fetch=async url=>{
+    if(url.includes("scoreboard") && failTips) throw new Error("ESPN unavailable");
+    return {ok:true,json:async()=>url.includes("/schedule/")?timeSchedule:
+      url.includes("scoreboard")?{events:[...(omitEarly?[]:[evt("CHA","SA",correctedEarly)]),evt("PHX","NY",lateISO)]}:[]};
+  };
+  env.DH.sleeper={get:async()=>[{roster_id:rosterId,starters:["0"],starters_points:[0],points:0}]};
+  const outageCtx={...timedCtx,id:"tipoutage",data:{...timedCtx.data,state:{...timedCtx.data.state,season:"2097"},
+    rosters:[{roster_id:rosterId,players:[earlyId],starters:["0"]}]}};
+  const outageDraw=()=>env.DH.lockinHtml(outageCtx,{...planSp,compact:true});
+  const redrawOutage=async()=>{for(let i=0;i<5;i++){outageDraw();await new Promise(resolve=>setImmediate(resolve));}return outageDraw();};
+  assert.match(await redrawOutage(),/Start Early Guard/);
+  // Failed just before tip: cached timing is NOT a basis for precise future moves.
+  outageNow=Date.parse(earlyISO)-6*60_000;failTips=true;
+  const missingTips=await redrawOutage();
+  assert.match(missingTips,/Exact tipoffs are unavailable/);
+  assert.doesNotMatch(missingTips,/Today's game plan/);
+  // The earlier positive match still closes the start window despite repeated outages.
+  outageNow=Date.parse(earlyISO)+6*60_000;
+  const afterTip=await redrawOutage();
+  assert.doesNotMatch(afterTip,/Start Early Guard|Keep Early Guard|Move Early Guard/);
+  assert.doesNotMatch(afterTip,/Lock Early Guard/);
+  // A partial recovery may confirm the later game, but cannot reopen the earlier one.
+  outageNow+=6*60_000;failTips=false;omitEarly=true;
+  outageCtx.data.rosters[0].players.push(lateId);
+  const partial=await redrawOutage();
+  assert.match(partial,/Today's game plan/);
+  assert.match(partial,/Start Late Guard/);
+  assert.doesNotMatch(partial,/Start Early Guard|Keep Early Guard|Move Early Guard/);
+  // A verified schedule correction to a later future tip can reopen it.
+  outageNow+=6*60_000;omitEarly=false;
+  correctedEarly=new Date(Date.parse(earlyISO)+2*60*60_000).toISOString();
+  const corrected=await redrawOutage();
+  assert.match(corrected,/Today's game plan/);
+  assert.match(corrected,/Start Early Guard/);
   // Restore date/cache context before the existing offline regression.
   env.Date=class extends Date {static now(){return tick;}};
   const later = Date.now() + 6 * 60_000;
