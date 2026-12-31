@@ -193,6 +193,32 @@ for (const home of window.HOME_LEAGUES) {
     assert.ok(solo(30, 2, { injury: "Questionable" }).pBeat < solo(30, 2).pBeat);
   });
 
+  test("lock-in: multi-horizon history drives the odds AND recommendation", () => {
+    const h = [60,58,55,62,50,65,52,60,57,59, ...Array(90).fill(25)];
+    const o = {slots:["G"], fits:()=>true, today:"2026-12-31", goal:"points",
+      players:{p:{hist:h,slot:0,games:[game("2026-12-30","done",{pts:54}),
+        game("2026-12-31","upcoming"),game("2027-01-02","upcoming")]}}};
+    const old = LockIn.plan({...o,cfg:{nHist:10}}).decisions[0];
+    const current = LockIn.plan(o).decisions[0];
+    assert.equal(old.rec,"hold");
+    assert.equal(current.rec,"lock");
+    assert.equal(current.nHist,100);
+    assert.ok(current.pBeat < old.pBeat && current.lockAt < old.lockAt);
+    const d = LockIn.gameDist(h,null,0.95);
+    assert.ok(Math.abs(d.reduce((sum,x)=>sum+x.p,0)-1)<1e-10);
+    assert.ok(Math.abs(current.pBeat-LockIn.beatChance([d,d],54))<1e-10);
+    assert.equal(LockIn.beatChance([LockIn.gameDist(h,55,0)],54),0);
+  });
+  test("lock-in: short history converges to equal weights; older data matters gradually", () => {
+    const h = [30,40,50,60,70,80,90,100,110,120];
+    const d=LockIn.gameDist(h,null,1);
+    for(const x of d) assert.ok(Math.abs(x.p-.1)<1e-12);
+    const long=LockIn.gameDist(h.concat(Array(20).fill(60),Array(70).fill(50)),null,1);
+    assert.ok(long[0].p>long[20].p && long[20].p>long[80].p);
+    const tied=[{v:44.200000000001,p:1}];
+    assert.equal(LockIn.beatChance([tied],44.2),0);
+  });
+
   const team = LockIn.plan({
     slots: ["UTIL"], fits: () => true, today: "2026-10-22", optimize: Lineup.optimize,
     players: {
@@ -318,5 +344,8 @@ test("league tabs follow the saved custom order", () => {
   require("node:child_process").execFileSync(process.execPath, [path.join(__dirname, "league-order.js")], { stdio: "pipe", timeout: 5000 });
 });
 
+test("NBA history refresh excludes incomplete games and preserves last good data", () => {
+  require("node:child_process").execFileSync("python3", [path.join(__dirname, "history_refresh.py")], { stdio: "pipe", timeout: 10000 });
+});
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

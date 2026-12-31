@@ -3,8 +3,9 @@
 // unlocked starter counts his final game of the week, even a zero. This decides when to lock and whom to
 // start each day. No DOM.
 //
-// A player's next game is modelled from his recent games (last 10 by default, scored with the league's
-// settings), nudged by Sleeper's projection for that game (opponent, home/away, minutes), with a chance
+// A player's next game is modelled from a calibrated mixture of short, medium and long history
+// (10/30/up to 100 played games, weighted 50/33.5/16.5% and scored for the league), nudged by
+// Sleeper's game projection (opponent, home/away, minutes), with a chance
 // he doesn't play at all (injury, rest).
 //
 // Lock targets come from simulating the rest of the week a few hundred times, night by night on the real
@@ -19,7 +20,7 @@
   // Chance a player suits up for a game, by Sleeper injury designation.
   const PLAYS = { Out: 0, IR: 0, Sus: 0, NA: 0, DNR: 0, COV: 0, Doubtful: 0.25, Questionable: 0.6, GTD: 0.75, DTD: 0.75 };
   const HEALTHY = 0.95; // rest days and late scratches
-  const DEFAULTS = { nHist: 10, matchupWeight: 0.5, minHist: 4, runs: 400, seed: 20261020 };
+  const DEFAULTS = { nHist: 100, recentWeight: 0.5, mediumWeight: 0.335, matchupWeight: 0.5, minHist: 4, runs: 400, seed: 20261020 };
 
   const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
 
@@ -28,23 +29,31 @@
    * hist: recent single-game points; proj: Sleeper's projection for this game (or null); play: chance he plays.
    */
   function gameDist(hist, proj, play, cfg = DEFAULTS) {
-    let base = hist.slice(0, cfg.nHist);
+    let base = hist.filter(Number.isFinite).slice(0, cfg.nHist);
     if (base.length < cfg.minHist) {
       // Too few games to have a shape: spread the projection (or what we have) around its middle.
       const mid = proj != null ? proj : mean(base);
       base = base.concat([0.6, 0.8, 1, 1.2, 1.4].map((f) => mid * f)).slice(0, Math.max(cfg.minHist, base.length + 5));
     }
-    const m0 = mean(base);
+    // Use overlapping windows, not three disjoint buckets: with a short
+    // player history the windows naturally converge to the same empirical
+    // distribution. This also reproduces the old equal-weight ten-game
+    // model when nHist=10 (for the frozen comparison).
+    const n = base.length, recent = Math.min(n, 10), medium = Math.min(n, 30);
+    const a = cfg.recentWeight ?? DEFAULTS.recentWeight, b = cfg.mediumWeight ?? DEFAULTS.mediumWeight;
+    const c = 1 - a - b;
+    const weights = base.map((_, i) => (i < recent ? a / recent : 0) +
+      (i < medium ? b / medium : 0) + c / n);
+    const m0 = base.reduce((sum, v, i) => sum + v * weights[i], 0);
     let scale = 1;
     if (proj != null && m0 > 0) scale = Math.pow(Math.min(1.25, Math.max(0.75, proj / m0)), cfg.matchupWeight);
-    const w = play / base.length;
-    const out = base.map((v) => ({ v: v * scale, p: w }));
+    const out = base.map((v, i) => ({ v: v * scale, p: weights[i] * play }));
     if (play < 1) out.push({ v: 0, p: 1 - play });
     return out;
   }
   const expected = (d) => d.reduce((s, x) => s + x.v * x.p, 0);
   const expMax = (d, h) => d.reduce((s, x) => s + Math.max(x.v, h) * x.p, 0);
-  const cdf = (d, x) => d.reduce((s, y) => s + (y.v <= x ? y.p : 0), 0);
+  const cdf = (d, x) => d.reduce((s, y) => s + (y.v <= x + 1e-8 ? y.p : 0), 0);
 
   /** Expected final score from holding through these upcoming games (in order); the last one is forced. */
   function holdValue(dists) {
@@ -54,7 +63,7 @@
     return h;
   }
   /** Chance at least one of these games scores more than x. */
-  const beatChance = (dists, x) => 1 - dists.reduce((s, d) => s * cdf(d, x), 1);
+  const beatChance = (dists, x) => Math.max(0, Math.min(1, 1 - dists.reduce((s, d) => s * cdf(d, x), 1)));
 
   // Small seeded generator, so the same data always gives the same advice.
   function rng(seed) {
@@ -72,7 +81,7 @@
    *   slots: ["G", …],                    starting slots in order
    *   fits(pid, slot),
    *   players: { pid: {
-   *     hist: [points…]                    recent single games, most recent first (this week's included)
+   *     hist: [points…]                    completed single games, most recent first (this week's included)
    *     games: [{ date, opp, home, state: "done"|"live"|"upcoming", pts?, proj?, lineupEligible? }]   this week, in order
    *     injury,                            Sleeper designation or null
    *     slot: index | null                 where Sleeper has him right now (null = bench)

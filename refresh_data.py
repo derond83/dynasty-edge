@@ -549,52 +549,100 @@ def refresh_projections(sport):
 # Box-score stats kept for each recent basketball game (any of them can be a scoring category).
 NBA_GAME_KEYS = ["pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "to", "tpm", "tpa", "fgm", "fga", "ftm", "fta",
                  "pf", "tf", "ff", "dd", "td", "bonus_pt_40p", "bonus_pt_50p", "bonus_reb_20p", "bonus_ast_15p"]
-NBA_RECENT = 10
+NBA_RECENT = 100
+NBA_HISTORY_VERSION = 2
 
 
 def refresh_nba_games():
-    """Each player's last 10 games, box score by box score, for Lock-In decisions ("how often does he beat this?").
-    Reads this season's weeks so far, then last season's final weeks until most players have 10 games."""
+    """Completed NBA regular-season box scores, up to 100 played games per player.
+
+    Backfill current and previous seasons. On later refreshes keep the verified
+    older games and replace the current/latest weeks from the authoritative
+    completed-game schedule, including corrections. No live partial scores or
+    DNPs are used as played-game history.
+    """
     state = get(f"{SLEEPER}/state/nba")
     season, week = lineup_week(state)
-    games = {}  # pid -> [[date, opp, team, *stats]] newest first
+    old = read_js("nba/games.js")
+    reuse = (old.get("historyVersion") == NBA_HISTORY_VERSION and old.get("season") == season
+             and old.get("maxGames") == NBA_RECENT and old.get("keys") == NBA_GAME_KEYS
+             and isinstance(old.get("week"), int) and len(old.get("players", {})) >= 200)
 
-    def take(season_, week_):
-        rows = get(f"https://api.sleeper.com/stats/nba/{season_}/{week_}?season_type=regular") or []
-        n = 0
-        for r in sorted(rows, key=lambda r: r.get("date") or "", reverse=True):
+    def completed_schedule(year):
+        schedule = get(f"https://api.sleeper.com/schedule/nba/regular/{year}") or []
+        if not schedule:
+            raise ValueError(f"empty schedule for {year}")
+        by_week = {}
+        for game in schedule:
+            if game.get("status") != "complete":
+                continue
+            gid = str(game["game_id"])
+            by_week.setdefault(int(game["week"]), {})[gid] = (
+                game["date"], {game["home"]["team"], game["away"]["team"]})
+        return by_week
+
+    games = {}  # pid -> date -> [date, opponent, team, *stats]
+
+    def take(year, w, expected):
+        rows = get(f"https://api.sleeper.com/stats/nba/{year}/{w}?season_type=regular") or []
+        covered = {}
+        # Replace previously stored dates for these games only after obtaining
+        # a complete weekly response, so stat corrections don't double count.
+        for r in rows:
+            gid = str(r.get("game_id"))
             st = r.get("stats") or {}
-            if not st.get("gp") and not st.get("sp"):
-                continue  # did not play
-            g = games.setdefault(str(r["player_id"]), [])
-            if len(g) < NBA_RECENT and not any(x[0] == r.get("date") for x in g):
-                g.append([r.get("date"), r.get("opponent"), r.get("team")] + [st.get(k, 0) or 0 for k in NBA_GAME_KEYS])
-                n += 1
-        return n
+            if gid not in expected or not (st.get("gp") or st.get("sp")) or not r.get("team"):
+                continue
+            if r.get("date") != expected[gid][0] or r["team"] not in expected[gid][1]:
+                continue
+            covered.setdefault(gid, set()).add(r["team"])
+        if any(covered.get(gid, set()) != teams for gid, (_, teams) in expected.items()):
+            raise ValueError(f"incomplete finished-game box scores in {year} week {w}")
+        dates = {d for d, _ in expected.values()}
+        for prior in games.values():
+            for d in dates:
+                prior.pop(d, None)
+        for r in rows:
+            gid = str(r.get("game_id"))
+            st = r.get("stats") or {}
+            if gid not in expected or not (st.get("gp") or st.get("sp")) or r.get("date") != expected[gid][0]:
+                continue
+            if r.get("team") not in expected[gid][1]:
+                continue
+            d = r["date"]
+            games.setdefault(str(r["player_id"]), {})[d] = (
+                [d, r.get("opponent"), r.get("team")] + [st.get(k, 0) or 0 for k in NBA_GAME_KEYS])
 
     try:
-        # This season, newest week first (the current week may be in progress; finished games count).
-        for w in range(week, 0, -1):
-            take(season, w)
-        # Then last season, from its last regular-season week back, until the rotation players have 10.
-        prev, fetched = season - 1, 0
-        for w in range(26, 0, -1):
-            enough = sum(1 for g in games.values() if len(g) >= NBA_RECENT)
-            if fetched and enough >= 300:
-                break
-            if take(prev, w):
-                fetched += 1
-            if fetched >= 6:
-                break
-        if sum(1 for g in games.values() if g) < 200:
-            raise ValueError(f"only {len(games)} players with recent games")
+        current = completed_schedule(season)
+        latest = max([week, *current])
+        if reuse and old["week"] <= latest:
+            games = {pid: {r[0]: r for r in rows} for pid, rows in old["players"].items()}
+            # Catch up on any missed weeks and refresh at least two latest weeks.
+            for w in sorted(current):
+                if w >= min(old["week"], latest) - 1:
+                    take(season, w, current[w])
+        else:
+            previous = completed_schedule(season - 1)
+            if not previous:
+                raise ValueError("previous NBA season has no completed regular-season games")
+            for w, expected in sorted(previous.items()):
+                take(season - 1, w, expected)
+            for w, expected in sorted(current.items()):
+                take(season, w, expected)
+
+        players = {pid: sorted(rows.values(), key=lambda r: r[0], reverse=True)[:NBA_RECENT]
+                   for pid, rows in games.items() if rows}
+        if len(players) < 200 or sum(len(rows) >= 30 for rows in players.values()) < 200:
+            raise ValueError(f"insufficient long-history coverage: {len(players)} players")
     except Exception as e:  # noqa: BLE001
-        warn(f"NBA recent games: {e}")
+        warn(f"NBA game history: {e}")
         return
     path = write_js("nba/games.js", "window.NBA_GAMES",
-                    {"updated": datetime.now(timezone.utc).isoformat(timespec="minutes"), "keys": NBA_GAME_KEYS,
-                     "players": games})
-    print(f"Recent games: nba {len(games)} players -> {path.relative_to(HERE)}")
+                    {"historyVersion": NBA_HISTORY_VERSION, "season": season, "week": latest,
+                     "maxGames": NBA_RECENT, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
+                     "keys": NBA_GAME_KEYS, "players": players})
+    print(f"NBA game history: {len(players)} players, {sum(map(len, players.values()))} completed appearances -> {path.relative_to(HERE)}")
 
 
 def main():
